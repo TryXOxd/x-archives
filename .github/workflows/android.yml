@@ -17,7 +17,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses & install API 35
+        run: |
+          SDK_BIN=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDK_BIN"
+          yes | "$SDK_BIN" --licenses >/dev/null || true
+          "$SDK_BIN" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
@@ -39,5 +44,5 @@ jobs:
           else
             gh release create v3.5.0-glass X-ARCHIVES-v3.5.0-glass.apk \
               --title "X-ARCHIVES v3.5.0-glass" \
-              --notes "First installable Android APK of **X-ARCHIVES** (Kotlin + Jetpack Compose). Zero ads, zero subscriptions, zero INTERNET permission — 100% offline & free."
+              --notes "Installable Android APK of **X-ARCHIVES** (Kotlin + Jetpack Compose). Zero ads, zero subscriptions, zero INTERNET permission — 100% offline & free."
           fi

@@ -7,21 +7,33 @@ enum class AppThemeMode { DARK, LIGHT }
 enum class GlassStyle(val label: String) { ULTRA("Ultra"), FROSTED("Frosted"), SOLID("Solid") }
 enum class NamePillStyle(val label: String) { PILL("Glass Pill"), TINTED("Color Tint"), BORDERED("Bordered"), MINIMAL("Minimal") }
 enum class IconPackStyle(val label: String) { REALISTIC_3D("Realistic 3D"), FROST_TILE("Frost Tile"), FLAT("Flat") }
+enum class FontChoice(val label: String) { SANS("Modern"), MONO("Tech Mono"), SERIF("Editorial") }
+enum class NavBarStyle(val label: String) { FLOATING_PILL("Floating Pill"), DOCKED("Docked Bar") }
+enum class RowDensity(val label: String, val vPadDp: Float) {
+    COMPACT("Compact", 6f), BALANCED("Balanced", 9.5f), COZY("Cozy", 13.5f)
+}
 enum class FolderTint(val label: String, val top: Color?, val bottom: Color?, val tab: Color?) {
     AMBER("Gold", Color(0xFFFFD166), Color(0xFFE8931A), Color(0xFFCF7A0F)),
     OCEAN("Ocean", Color(0xFF60C4FF), Color(0xFF1E7BE0), Color(0xFF155FB8)),
     EMERALD("Emerald", Color(0xFF4EF2A6), Color(0xFF0EA366), Color(0xFF097F50)),
     CRIMSON("Crimson", Color(0xFFFF8AA0), Color(0xFFDC2F55), Color(0xFFB11F40)),
+    VIOLET("Iris", Color(0xFF9FB8FF), Color(0xFF4C6FFF), Color(0xFF334FC2)),
     STEEL("Steel", Color(0xFF94A3B8), Color(0xFF475569), Color(0xFF334155)),
     ACCENT("Accent", null, null, null)
 }
 
+// Bottom Navigation: AI moved to compact top-bar icon; Media replaces it!
 enum class MainNavTab(val label: String) {
-    FILES("Files"), STORAGE("Storage"), AI("AI"), TRASH("Trash")
+    FILES("Files"), STORAGE("Storage"), MEDIA("Media"), TRASH("Trash")
 }
 
+enum class MediaSection(val label: String) {
+    AUDIO("Audio"), VIDEOS("Videos"), DOCS("Docs")
+}
+
+// Exact dedicated categories (fixes Storage -> Videos showing generic "Media"!)
 enum class FileCategory(val label: String) {
-    ALL("All"), ARCHIVES("Archives"), APK("APKs"), MEDIA("Media"), DOCS("Docs"), SAVED("Saved")
+    ALL("All"), VIDEOS("Videos"), PHOTOS("Photos"), AUDIO("Audio"), ARCHIVES("Archives"), APK("APKs"), DOCS("Docs"), SAVED("Saved")
 }
 
 enum class SortField(val label: String) {
@@ -33,21 +45,32 @@ data class AppSettings(
     val accentHex: Long = 0xFF00E5FF,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
     val nameStyle: NamePillStyle = NamePillStyle.PILL,
+    val namePillAlpha: Float = 0.14f,
+    val namePillRadiusDp: Float = 9f,
+    val glassAlpha: Float = 0.28f,
+    val borderGlowAlpha: Float = 0.22f,
+    val cardShadow: Boolean = true,
     val wallpaperId: String = "aurora",
     val customWallpaperPath: String? = null,
     val wpBlurDp: Float = 14f,
     val wpDim: Float = 0.34f,
-    val glassAlpha: Float = 0.28f,
+    val ambientMotion: Boolean = true,
+    val motionSpeed: Float = 1.0f,
     val iconPack: IconPackStyle = IconPackStyle.REALISTIC_3D,
+    val iconSizeDp: Float = 44f,
     val folderTint: FolderTint = FolderTint.AMBER,
     val cornerRadiusDp: Float = 20f,
-    val ambientMotion: Boolean = true,
+    val fontChoice: FontChoice = FontChoice.SANS,
+    val fontScale: Float = 1.0f,
+    val rowDensity: RowDensity = RowDensity.BALANCED,
+    val navBarStyle: NavBarStyle = NavBarStyle.FLOATING_PILL,
     val highRefresh120Hz: Boolean = true,
     val showThumbnails: Boolean = true,
     val showHidden: Boolean = false,
     val showPermissions: Boolean = false,
     val rootEnabled: Boolean = false,
     val aiEnabled: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
     val defaultArchiveFormat: String = "zip",
     val gridView: Boolean = false,
     val sortField: SortField = SortField.NAME
@@ -68,6 +91,44 @@ data class FileEntry(
     val permissions: String = "",
     val isFavorite: Boolean = false,
     val tagColorHex: Long? = null
+)
+
+data class AudioTrackItem(
+    val file: File,
+    val path: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val sizeBytes: Long,
+    val dateAddedSec: Long
+)
+
+data class VideoLibraryItem(
+    val file: File,
+    val path: String,
+    val title: String,
+    val folderName: String,
+    val durationMs: Long,
+    val sizeBytes: Long,
+    val width: Int,
+    val height: Int,
+    val dateAddedSec: Long
+)
+
+data class UserPlaylist(
+    val id: String,
+    val name: String,
+    val trackPaths: List<String>
+)
+
+data class UpdateInfo(
+    val latestTag: String,
+    val latestVersionName: String,
+    val title: String,
+    val notes: String,
+    val apkDownloadUrl: String,
+    val releasePageUrl: String
 )
 
 data class ArchiveEntryItem(
@@ -109,10 +170,13 @@ data class StorageStats(
     val freeBytes: Long,
     val usedBytes: Long,
     val videosBytes: Long,
+    val videosCount: Int,
     val archivesBytes: Long,
     val apksBytes: Long,
     val imagesBytes: Long,
+    val imagesCount: Int,
     val audioBytes: Long,
+    val audioCount: Int,
     val docsBytes: Long,
     val otherBytes: Long,
     val cacheBytes: Long,

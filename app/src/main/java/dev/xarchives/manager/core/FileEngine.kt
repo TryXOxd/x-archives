@@ -151,27 +151,32 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
     ): List<FileEntry> = withContext(Dispatchers.IO) {
         val favs = store.getFavorites()
         val tags = store.getTags()
-        if (category == FileCategory.SAVED) {
-            return@withContext favs.mapNotNull { path ->
+        val media = MediaLibrary(context)
+        when (category) {
+            FileCategory.SAVED -> favs.mapNotNull { path ->
                 val f = File(path)
                 if (f.exists()) toEntry(f, favs, tags) else null
             }.sortedBy { it.name.lowercase() }
-        }
-        val out = mutableListOf<FileEntry>()
-        walkLimited(baseDir, showHidden, maxDepth = 4, maxFiles = 300) { f ->
-            if (f.isFile) {
-                val e = f.extension.lowercase()
-                val match = when (category) {
-                    FileCategory.ARCHIVES -> isArchiveName(f.name)
-                    FileCategory.APK -> e == "apk" || e == "apks" || e == "xapk"
-                    FileCategory.MEDIA -> e in setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "mov", "webm", "avi", "mp3", "flac", "ogg", "wav", "m4a", "opus")
-                    FileCategory.DOCS -> e in setOf("pdf", "docx", "odt", "txt", "md", "json", "kt", "java", "py", "js", "ts", "html", "css", "xml", "csv", "sh", "yaml", "log")
-                    else -> true
+            FileCategory.VIDEOS -> media.loadAllVideos().map { toEntry(it.file, favs, tags) }
+            FileCategory.PHOTOS -> media.loadAllImages().map { toEntry(it, favs, tags) }
+            FileCategory.AUDIO -> media.loadAudioLongerThan40s().map { toEntry(it.file, favs, tags) }
+            FileCategory.DOCS -> media.loadAllDocuments(baseDir, showHidden).map { toEntry(it, favs, tags) }
+            else -> {
+                val out = mutableListOf<FileEntry>()
+                walkLimited(baseDir, showHidden, maxDepth = 8, maxFiles = 5000) { f ->
+                    if (f.isFile) {
+                        val e = f.extension.lowercase()
+                        val match = when (category) {
+                            FileCategory.ARCHIVES -> isArchiveName(f.name)
+                            FileCategory.APK -> e == "apk" || e == "apks" || e == "xapk"
+                            else -> true
+                        }
+                        if (match) out.add(toEntry(f, favs, tags))
+                    }
                 }
-                if (match) out.add(toEntry(f, favs, tags))
+                out.sortedByDescending { it.lastModified }
             }
         }
-        out.sortedByDescending { it.lastModified }
     }
 
     suspend fun searchFiles(baseDir: File, query: String, showHidden: Boolean): List<FileEntry> =
@@ -357,22 +362,28 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
         val total = stat?.totalBytes ?: 1L
         val free = stat?.availableBytes ?: 0L
         val used = (total - free).coerceAtLeast(0L)
-        var vid = 0L; var arc = 0L; var apk = 0L; var img = 0L; var aud = 0L; var doc = 0L; var oth = 0L
+        val media = MediaLibrary(context)
+        val allVideos = media.loadAllVideos()
+        val allImages = media.loadAllImages()
+        val allAudio = media.loadAudioLongerThan40s()
+        val vid = allVideos.sumOf { it.sizeBytes }
+        val img = allImages.sumOf { it.length() }
+        val aud = allAudio.sumOf { it.sizeBytes }
+
+        var arc = 0L; var apk = 0L; var doc = 0L; var oth = 0L
         val large = mutableListOf<FileEntry>()
         val favs = store.getFavorites()
         val tags = store.getTags()
 
-        walkLimited(baseDir, showHidden = false, maxDepth = 4, maxFiles = 1200) { f ->
+        walkLimited(baseDir, showHidden = false, maxDepth = 7, maxFiles = 4000) { f ->
             if (f.isFile) {
                 val sz = f.length()
                 val e = f.extension.lowercase()
                 when {
-                    e in setOf("mp4", "mkv", "mov", "webm") -> vid += sz
+                    e in setOf("mp4", "mkv", "mov", "webm", "avi", "3gp", "mp3", "flac", "ogg", "wav", "m4a", "opus", "jpg", "jpeg", "png", "webp", "gif", "bmp") -> Unit // counted exactly via MediaStore
                     isArchiveName(f.name) -> arc += sz
                     e in setOf("apk", "apks", "xapk") -> apk += sz
-                    e in setOf("jpg", "jpeg", "png", "webp", "gif") -> img += sz
-                    e in setOf("mp3", "flac", "ogg", "wav", "m4a") -> aud += sz
-                    e in setOf("pdf", "txt", "md", "json", "kt", "doc", "docx", "xml") -> doc += sz
+                    e in setOf("pdf", "html", "htm", "txt", "md", "json", "kt", "doc", "docx", "odt", "csv", "xml", "xlsx", "pptx") -> doc += sz
                     else -> oth += sz
                 }
                 if (sz >= 50L * 1024L * 1024L) large.add(toEntry(f, favs, tags))
@@ -384,14 +395,17 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
             freeBytes = free,
             usedBytes = used,
             videosBytes = vid,
+            videosCount = allVideos.size,
             archivesBytes = arc,
             apksBytes = apk,
             imagesBytes = img,
+            imagesCount = allImages.size,
             audioBytes = aud,
+            audioCount = allAudio.size,
             docsBytes = doc,
             otherBytes = oth,
             cacheBytes = appCache,
-            largeFiles = large.sortedByDescending { it.sizeBytes }.take(15)
+            largeFiles = large.sortedByDescending { it.sizeBytes }.take(20)
         )
     }
 

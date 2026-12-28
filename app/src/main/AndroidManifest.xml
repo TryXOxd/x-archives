@@ -15,7 +15,9 @@
     <!-- Optional APK Installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Zero INTERNET permission: 100% Offline & Private -->
+    <!-- Used strictly to check GitHub Releases for new app updates (zero file uploads, zero ads/telemetry) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".XArchivesApplication"
         android:allowBackup="false"

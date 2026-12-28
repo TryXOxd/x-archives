@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.xarchives.manager.data.*
@@ -40,10 +41,14 @@ data class GlassTokens(
     val borderSoft: Color,
     val nameBg: Color,
     val nameBorder: Color,
+    val nameRadius: Dp,
     val textMain: Color,
     val textMuted: Color,
     val radius: Dp,
     val radiusSm: Dp,
+    val fontFamily: FontFamily,
+    val fontScale: Float,
+    val cardShadow: Dp,
     val ok: Color = Color(0xFF22E58B),
     val warn: Color = Color(0xFFFFC038),
     val danger: Color = Color(0xFFFF5470)
@@ -55,22 +60,28 @@ fun buildGlassTokens(s: AppSettings): GlassTokens {
     val lum = 0.299f * accent.red + 0.587f * accent.green + 0.114f * accent.blue
     val onAccent = if (lum > 0.62f) Color(0xFF041217) else Color.White
     val a = when (s.glassStyle) {
-        GlassStyle.ULTRA -> if (light) (s.glassAlpha * 0.85f).coerceIn(0.22f, 0.55f) else (s.glassAlpha * 0.62f).coerceIn(0.12f, 0.42f)
-        GlassStyle.FROSTED -> if (light) (s.glassAlpha + 0.22f).coerceIn(0.40f, 0.80f) else s.glassAlpha.coerceIn(0.18f, 0.68f)
+        GlassStyle.ULTRA -> if (light) (s.glassAlpha * 0.85f).coerceIn(0.20f, 0.54f) else (s.glassAlpha * 0.58f).coerceIn(0.10f, 0.42f)
+        GlassStyle.FROSTED -> if (light) (s.glassAlpha + 0.22f).coerceIn(0.40f, 0.82f) else s.glassAlpha.coerceIn(0.16f, 0.72f)
         GlassStyle.SOLID -> 0.96f
     }
     val glassBg = if (light) Color.White.copy(alpha = a) else Color(0xFF0E1320).copy(alpha = a)
-    val popupA = if (s.glassStyle == GlassStyle.SOLID) 0.98f else (a + 0.34f).coerceAtMost(0.90f)
+    val popupA = if (s.glassStyle == GlassStyle.SOLID) 0.98f else (a + 0.34f).coerceAtMost(0.92f)
     val glassPopup = if (light) Color(0xFFF9FBFF).copy(alpha = popupA) else Color(0xFF0E1322).copy(alpha = popupA)
     val glassSoft = if (light) Color.White.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.065f)
-    val border = if (light) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.19f)
-    val borderSoft = if (light) Color(0xFF0F172A).copy(alpha = 0.11f) else Color.White.copy(alpha = 0.10f)
+    val border = if (light) Color.White.copy(alpha = (s.borderGlowAlpha + 0.55f).coerceIn(0.2f, 0.95f))
+        else Color.White.copy(alpha = s.borderGlowAlpha.coerceIn(0.05f, 0.65f))
+    val borderSoft = if (light) Color(0xFF0F172A).copy(alpha = 0.11f) else Color.White.copy(alpha = (s.borderGlowAlpha * 0.55f).coerceIn(0.04f, 0.40f))
     val (nameBg, nameBorder) = when (s.nameStyle) {
-        NamePillStyle.PILL -> if (light) Color.White.copy(alpha = 0.68f) to Color.White.copy(alpha = 0.92f)
-            else Color.White.copy(alpha = 0.10f) to Color.White.copy(alpha = 0.18f)
-        NamePillStyle.TINTED -> accent.copy(alpha = if (light) 0.18f else 0.16f) to accent.copy(alpha = 0.40f)
+        NamePillStyle.PILL -> if (light) Color.White.copy(alpha = (s.namePillAlpha + 0.46f).coerceIn(0.25f, 0.92f)) to Color.White.copy(alpha = 0.92f)
+            else Color.White.copy(alpha = s.namePillAlpha.coerceIn(0.05f, 0.45f)) to Color.White.copy(alpha = (s.namePillAlpha + 0.08f).coerceIn(0.10f, 0.55f))
+        NamePillStyle.TINTED -> accent.copy(alpha = s.namePillAlpha.coerceIn(0.08f, 0.45f)) to accent.copy(alpha = 0.44f)
         NamePillStyle.BORDERED -> Color.Transparent to border
         NamePillStyle.MINIMAL -> Color.Transparent to Color.Transparent
+    }
+    val fam = when (s.fontChoice) {
+        FontChoice.SANS -> FontFamily.SansSerif
+        FontChoice.MONO -> FontFamily.Monospace
+        FontChoice.SERIF -> FontFamily.Serif
     }
     return GlassTokens(
         isLight = light,
@@ -83,10 +94,14 @@ fun buildGlassTokens(s: AppSettings): GlassTokens {
         borderSoft = borderSoft,
         nameBg = nameBg,
         nameBorder = nameBorder,
+        nameRadius = s.namePillRadiusDp.dp,
         textMain = if (light) Color(0xFF0F172A) else Color(0xFFF5F8FD),
         textMuted = if (light) Color(0xFF0F172A).copy(alpha = 0.68f) else Color(0xFFE2EBF8).copy(alpha = 0.72f),
         radius = s.cornerRadiusDp.dp,
-        radiusSm = (s.cornerRadiusDp - 7f).coerceAtLeast(8f).dp
+        radiusSm = (s.cornerRadiusDp - 7f).coerceAtLeast(8f).dp,
+        fontFamily = fam,
+        fontScale = s.fontScale.coerceIn(0.85f, 1.25f),
+        cardShadow = if (s.cardShadow) 10.dp else 0.dp
     )
 }
 
@@ -104,7 +119,7 @@ fun GlassCard(
         shape = shape,
         color = if (popup) tokens.glassPopup else tokens.glassBg,
         border = BorderStroke(1.dp, tokens.border),
-        shadowElevation = if (popup) 12.dp else 0.dp
+        shadowElevation = if (popup) tokens.cardShadow else 0.dp
     ) {
         Column(content = content)
     }
@@ -119,7 +134,7 @@ fun NameGlassPill(
 ) {
     val padH = if (style == NamePillStyle.MINIMAL) 0.dp else 8.dp
     val padV = if (style == NamePillStyle.MINIMAL) 0.dp else 2.5.dp
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(tokens.nameRadius)
     Row(
         modifier = modifier
             .clip(shape)
@@ -159,17 +174,19 @@ val BUILTIN_WALLPAPERS = listOf(
     WallpaperOption("obsidian", "Silk", listOf(Color(0xFF020408), Color(0xFF101C2C), Color(0xFF27E3F5))),
     WallpaperOption("sunset", "Dusk", listOf(Color(0xFF140A16), Color(0xFF6B2434), Color(0xFFF59E0B))),
     WallpaperOption("ocean", "Ocean", listOf(Color(0xFF020C1B), Color(0xFF073B66), Color(0xFF0EA5E9))),
+    WallpaperOption("crimson", "Crimson", listOf(Color(0xFF14040A), Color(0xFF5A0F28), Color(0xFFFF3366))),
+    WallpaperOption("emerald", "Mist", listOf(Color(0xFF03140E), Color(0xFF0A4735), Color(0xFF22E58B))),
     WallpaperOption("arctic", "Frost", listOf(Color(0xFFDBEAFE), Color(0xFFEDE9FE), Color(0xFFCFFAFE))),
     WallpaperOption("pure", "AMOLED", listOf(Color(0xFF000000), Color(0xFF05070B), Color(0xFF000000)))
 )
 
 @Composable
 fun WallpaperBackdrop(settings: AppSettings, modifier: Modifier = Modifier) {
+    val durMs = (24000f / settings.motionSpeed.coerceIn(0.3f, 2.5f)).toInt()
     val inf = rememberInfiniteTransition(label = "wpDrift")
     val phase by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28318f,
-        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
+        initialValue = 0f, targetValue = 6.28318f,
+        animationSpec = infiniteRepeatable(tween(durMs, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
     val drift = if (settings.ambientMotion) phase else 0f
@@ -190,93 +207,72 @@ fun WallpaperBackdrop(settings: AppSettings, modifier: Modifier = Modifier) {
         val blurMod = if (settings.wpBlurDp > 0f) Modifier.blur(settings.wpBlurDp.dp) else Modifier
         val bmp = customBitmap
         if (settings.wallpaperId == "custom" && bmp != null) {
-            Image(
-                bitmap = bmp,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().then(blurMod)
-            )
+            Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(blurMod))
         } else {
             Canvas(modifier = Modifier.fillMaxSize().then(blurMod)) {
-                val w = size.width
-                val h = size.height
-                val dx = sin(drift) * w * 0.06f
-                val dy = cos(drift) * h * 0.04f
+                val w = size.width; val h = size.height
+                val dx = sin(drift) * w * 0.06f; val dy = cos(drift) * h * 0.04f
                 when (settings.wallpaperId) {
                     "pure" -> drawRect(Color.Black)
                     "aurora" -> {
                         drawRect(Brush.linearGradient(listOf(Color(0xFF02060F), Color(0xFF061D29), Color(0xFF040B18))))
-                        drawCircle(Brush.radialGradient(listOf(Color(0x8000E5FF), Color.Transparent), Offset(w * 0.25f + dx, h * 0.28f + dy), w * 0.72f), w * 0.72f, Offset(w * 0.25f + dx, h * 0.28f + dy))
-                        drawCircle(Brush.radialGradient(listOf(Color(0x7522E58B), Color.Transparent), Offset(w * 0.78f - dx, h * 0.24f - dy), w * 0.68f), w * 0.68f, Offset(w * 0.78f - dx, h * 0.24f - dy))
-                        drawCircle(Brush.radialGradient(listOf(Color(0x603B82F6), Color.Transparent), Offset(w * 0.50f + dx * 0.5f, h * 0.78f), w * 0.75f), w * 0.75f, Offset(w * 0.50f + dx * 0.5f, h * 0.78f))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x8000E5FF), Color.Transparent), Offset(w*0.25f+dx, h*0.28f+dy), w*0.72f), w*0.72f, Offset(w*0.25f+dx, h*0.28f+dy))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x7522E58B), Color.Transparent), Offset(w*0.78f-dx, h*0.24f-dy), w*0.68f), w*0.68f, Offset(w*0.78f-dx, h*0.24f-dy))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x603B82F6), Color.Transparent), Offset(w*0.50f+dx*0.5f, h*0.78f), w*0.75f), w*0.75f, Offset(w*0.50f+dx*0.5f, h*0.78f))
                     }
                     "tokyo" -> {
                         drawRect(Brush.verticalGradient(listOf(Color(0xFF080614), Color(0xFF11172F), Color(0xFF1F0A21))))
-                        val orbs = listOf(
-                            Triple(0.2f, 0.22f, Color(0x6600E5FF)),
-                            Triple(0.76f, 0.34f, Color(0x66FF4D7D)),
-                            Triple(0.32f, 0.68f, Color(0x55FFC038)),
-                            Triple(0.82f, 0.76f, Color(0x556366F1)),
-                            Triple(0.54f, 0.45f, Color(0x4822E58B))
-                        )
-                        orbs.forEachIndexed { idx, (px, py, c) ->
-                            val cx = w * px + (if (idx % 2 == 0) dx else -dx)
-                            val cy = h * py + dy * 0.7f
-                            drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), Offset(cx, cy), w * 0.45f), w * 0.45f, Offset(cx, cy))
+                        listOf(Triple(0.2f,0.22f,Color(0x6600E5FF)), Triple(0.76f,0.34f,Color(0x66FF4D7D)), Triple(0.32f,0.68f,Color(0x55FFC038)), Triple(0.82f,0.76f,Color(0x556366F1)), Triple(0.54f,0.45f,Color(0x4822E58B))).forEachIndexed { idx, (px,py,c) ->
+                            val cx = w*px + (if (idx%2==0) dx else -dx); val cy = h*py + dy*0.7f
+                            drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), Offset(cx,cy), w*0.45f), w*0.45f, Offset(cx,cy))
                         }
                     }
                     "obsidian" -> {
                         drawRect(Brush.linearGradient(listOf(Color(0xFF020408), Color(0xFF0B1626), Color(0xFF03060C))))
                         for (i in 0..4) {
-                            val yBase = h * (0.22f + i * 0.16f) + sin(drift + i) * 18f
-                            val p = Path().apply {
-                                moveTo(0f, yBase)
-                                cubicTo(w * 0.32f, yBase - 140f, w * 0.68f, yBase + 160f, w, yBase - 40f)
-                                lineTo(w, h); lineTo(0f, h); close()
-                            }
-                            drawPath(p, Brush.verticalGradient(listOf(Color(0x2800E5FF), Color(0x9003060C)), yBase - 100f, h))
+                            val yBase = h*(0.22f+i*0.16f) + sin(drift+i)*18f
+                            val p = Path().apply { moveTo(0f,yBase); cubicTo(w*0.32f,yBase-140f,w*0.68f,yBase+160f,w,yBase-40f); lineTo(w,h); lineTo(0f,h); close() }
+                            drawPath(p, Brush.verticalGradient(listOf(Color(0x2800E5FF), Color(0x9003060C)), yBase-100f, h))
                             drawPath(p, Color(0x36BCEEFF), style = Stroke(width = 2f))
                         }
                     }
+                    "crimson" -> {
+                        drawRect(Brush.verticalGradient(listOf(Color(0xFF0B0206), Color(0xFF2B0915), Color(0xFF0F0409))))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x88FF2D65), Color.Transparent), Offset(w*0.3f+dx, h*0.32f+dy), w*0.7f), w*0.7f, Offset(w*0.3f+dx, h*0.32f+dy))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x66FF9500), Color.Transparent), Offset(w*0.78f-dx, h*0.72f-dy), w*0.62f), w*0.62f, Offset(w*0.78f-dx, h*0.72f-dy))
+                    }
+                    "emerald" -> {
+                        drawRect(Brush.verticalGradient(listOf(Color(0xFF020D09), Color(0xFF062C20), Color(0xFF020907))))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x8022E58B), Color.Transparent), Offset(w*0.26f+dx, h*0.3f+dy), w*0.7f), w*0.7f, Offset(w*0.26f+dx, h*0.3f+dy))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x5500D4FF), Color.Transparent), Offset(w*0.78f-dx, h*0.7f-dy), w*0.65f), w*0.65f, Offset(w*0.78f-dx, h*0.7f-dy))
+                    }
                     "sunset" -> {
                         drawRect(Brush.verticalGradient(listOf(Color(0xFF0E0717), Color(0xFF4F1D38), Color(0xFFBC4D2B), Color(0xFF1A0C10))))
-                        val sun = Offset(w * 0.66f + dx * 0.4f, h * 0.36f + dy * 0.4f)
-                        drawCircle(Brush.radialGradient(listOf(Color(0xE8FFD878), Color(0x66FF783C), Color.Transparent), sun, w * 0.56f), w * 0.56f, sun)
-                        listOf(0.62f to Color(0xFF2C1122), 0.74f to Color(0xFF1C0B16), 0.86f to Color(0xFF0C060C)).forEach { (yf, col) ->
-                            val p = Path().apply {
-                                moveTo(0f, h * yf)
-                                cubicTo(w * 0.3f, h * yf - 60f, w * 0.65f, h * yf + 60f, w, h * (yf - 0.04f))
-                                lineTo(w, h); lineTo(0f, h); close()
-                            }
+                        val sun = Offset(w*0.66f+dx*0.4f, h*0.36f+dy*0.4f)
+                        drawCircle(Brush.radialGradient(listOf(Color(0xE8FFD878), Color(0x66FF783C), Color.Transparent), sun, w*0.56f), w*0.56f, sun)
+                        listOf(0.62f to Color(0xFF2C1122), 0.74f to Color(0xFF1C0B16), 0.86f to Color(0xFF0C060C)).forEach { (yf,col) ->
+                            val p = Path().apply { moveTo(0f,h*yf); cubicTo(w*0.3f,h*yf-60f,w*0.65f,h*yf+60f,w,h*(yf-0.04f)); lineTo(w,h); lineTo(0f,h); close() }
                             drawPath(p, col)
                         }
                     }
                     "ocean" -> {
                         drawRect(Brush.verticalGradient(listOf(Color(0xFF076895), Color(0xFF032F57), Color(0xFF020B1A))))
                         for (i in 0..5) {
-                            val x = w * (0.08f + i * 0.17f) + dx * 0.6f
-                            drawRect(
-                                Brush.verticalGradient(listOf(Color(0x387DE8FF), Color.Transparent)),
-                                topLeft = Offset(x, 0f),
-                                size = androidx.compose.ui.geometry.Size(w * 0.08f, h * 0.9f)
-                            )
+                            val x = w*(0.08f+i*0.17f)+dx*0.6f
+                            drawRect(Brush.verticalGradient(listOf(Color(0x387DE8FF), Color.Transparent)), Offset(x,0f), androidx.compose.ui.geometry.Size(w*0.08f, h*0.9f))
                         }
                     }
-                    else -> { // arctic light
+                    else -> {
                         drawRect(Brush.linearGradient(listOf(Color(0xFFDBEAFE), Color(0xFFF0F9FF), Color(0xFFE0E7FF))))
-                        drawCircle(Brush.radialGradient(listOf(Color(0x7538BDF8), Color.Transparent), Offset(w * 0.2f + dx, h * 0.24f), w * 0.68f), w * 0.68f, Offset(w * 0.2f + dx, h * 0.24f))
-                        drawCircle(Brush.radialGradient(listOf(Color(0x60A78BFA), Color.Transparent), Offset(w * 0.82f - dx, h * 0.36f), w * 0.65f), w * 0.65f, Offset(w * 0.82f - dx, h * 0.36f))
-                        drawCircle(Brush.radialGradient(listOf(Color(0x552DD4BF), Color.Transparent), Offset(w * 0.48f, h * 0.84f), w * 0.68f), w * 0.68f, Offset(w * 0.48f, h * 0.84f))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x7538BDF8), Color.Transparent), Offset(w*0.2f+dx,h*0.24f), w*0.68f), w*0.68f, Offset(w*0.2f+dx,h*0.24f))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x60A78BFA), Color.Transparent), Offset(w*0.82f-dx,h*0.36f), w*0.65f), w*0.65f, Offset(w*0.82f-dx,h*0.36f))
+                        drawCircle(Brush.radialGradient(listOf(Color(0x552DD4BF), Color.Transparent), Offset(w*0.48f,h*0.84f), w*0.68f), w*0.68f, Offset(w*0.48f,h*0.84f))
                     }
                 }
             }
         }
-        // Scrim for guaranteed crisp text readability over any wallpaper!
-        val scrimColor = if (settings.themeMode == AppThemeMode.LIGHT) {
-            Color(0xFFEEF5FF).copy(alpha = (settings.wpDim * 0.56f).coerceIn(0f, 0.7f))
-        } else {
-            Color.Black.copy(alpha = settings.wpDim.coerceIn(0f, 0.82f))
-        }
-        Box(modifier = Modifier.fillMaxSize().background(scrimColor))
+        val scrim = if (settings.themeMode == AppThemeMode.LIGHT) Color(0xFFEEF5FF).copy(alpha = (settings.wpDim*0.56f).coerceIn(0f,0.7f))
+            else Color.Black.copy(alpha = settings.wpDim.coerceIn(0f,0.82f))
+        Box(modifier = Modifier.fillMaxSize().background(scrim))
     }
 }

@@ -49,9 +49,29 @@ fun DocumentViewerScreen(
     val ext = file.extension.lowercase()
     when (ext) {
         "pdf" -> PdfViewerBody(file, tokens, onClose)
+        "html", "htm" -> HtmlViewerBody(file, tokens, onOpenInEditor, onClose)
         "csv" -> CsvViewerBody(file, tokens, onOpenInEditor, onClose)
         "docx", "odt" -> OfficeTextViewerBody(file, tokens, onClose)
         else -> MarkdownOrFormattedViewer(file, tokens, onOpenInEditor, onClose)
+    }
+}
+
+@Composable
+private fun HtmlViewerBody(file: File, tokens: GlassTokens, onEdit: (File) -> Unit, onClose: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0E1320)).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        DocTopBar(file.name, "HTML Viewer (Offline Safe)", tokens, onEdit = { onEdit(file) }, onClose = onClose)
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { ctx ->
+                android.webkit.WebView(ctx).apply {
+                    settings.javaScriptEnabled = false
+                    settings.allowFileAccess = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    loadUrl(android.net.Uri.fromFile(file).toString())
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
     }
 }
 

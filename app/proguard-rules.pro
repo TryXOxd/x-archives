@@ -1,0 +1,5 @@
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.tukaani.xz.**
+-keep class org.apache.commons.compress.archivers.sevenz.** { *; }
+-keep class org.tukaani.xz.** { *; }
+-keep class dev.xarchives.manager.data.** { *; }

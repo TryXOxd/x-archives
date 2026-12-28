@@ -26,23 +26,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
-      - name: Build Release APK
+      - name: Build v4.0.0-pro Release APK
         run: gradle assembleRelease --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v3.5.0-glass.apk
+        run: cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v4.0.0-pro.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: X-ARCHIVES-v3.5.0-glass-apk
-          path: X-ARCHIVES-v3.5.0-glass.apk
-      - name: Publish GitHub Release
+          name: X-ARCHIVES-v4.0.0-pro-apk
+          path: X-ARCHIVES-v4.0.0-pro.apk
+      - name: Publish GitHub Release v4.0.0-pro
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v3.5.0-glass >/dev/null 2>&1; then
-            gh release upload v3.5.0-glass X-ARCHIVES-v3.5.0-glass.apk --clobber
+          if gh release view v4.0.0-pro >/dev/null 2>&1; then
+            gh release upload v4.0.0-pro X-ARCHIVES-v4.0.0-pro.apk --clobber
           else
-            gh release create v3.5.0-glass X-ARCHIVES-v3.5.0-glass.apk \
-              --title "X-ARCHIVES v3.5.0-glass" \
-              --notes "Installable Android APK of **X-ARCHIVES** (Kotlin + Jetpack Compose). Zero ads, zero subscriptions, zero INTERNET permission — 100% offline & free."
+            gh release create v4.0.0-pro X-ARCHIVES-v4.0.0-pro.apk \
+              --title "X-ARCHIVES v4.0.0-pro (120Hz + Inbuilt Players)" \
+              --notes "Full-featured **X-ARCHIVES v4.0.0-pro** release!
+
+          ### What's New in v4.0.0-pro
+          - **120 Hz Butter-Smooth Engine**: Locks highest hardware refresh rate (90/120/144Hz), hardware-accelerated Compose, animated tab transitions, LRU async thumbnail cache (real photos, video frames & album art)
+          - **Inbuilt Video Player (Media3 ExoPlayer)**: Glass controls, seekbar, -10s/+10s, playback speed (0.5x–2x), Fit/Zoom/Fill, landscape rotate, screen lock, next/prev playlist
+          - **Inbuilt Music Player + Floating Mini-Player**: Embedded album art, spinning vinyl, live animated equalizer bars, shuffle/repeat/speed, queue drawer, background mini-player while browsing!
+          - **Inbuilt Document & PDF Viewer**: Native Android PdfRenderer (pinch-zoom, pan, dark invert reading mode), CSV table viewer, DOCX/ODT text extractor, Markdown reader
+          - **Inbuilt Pro Text & Code Editor**: Line numbers, syntax highlighting, Find & Replace, Undo/Redo, font zoom, word wrap, live stats & save
+          - **Upgraded Image Viewer**: Pinch-zoom, double-tap zoom, rotate 90°, prev/next swipe, EXIF size, 1-tap Set as Wallpaper
+          - **Real RAR / 7Z / ZIP / TAR.GZ / BZ2 / XZ / JAR Engine** (powered by Commons Compress + Junrar + XZ)
+          - **100% Free & Offline**: Zero ads, zero subscriptions, zero INTERNET permission!"
           fi

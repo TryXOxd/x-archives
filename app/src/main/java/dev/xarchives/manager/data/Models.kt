@@ -21,7 +21,7 @@ enum class MainNavTab(val label: String) {
 }
 
 enum class FileCategory(val label: String) {
-    ALL("All"), ARCHIVES("Archives"), APK("APKs"), MEDIA("Media"), SAVED("Saved")
+    ALL("All"), ARCHIVES("Archives"), APK("APKs"), MEDIA("Media"), DOCS("Docs"), SAVED("Saved")
 }
 
 enum class SortField(val label: String) {
@@ -42,6 +42,8 @@ data class AppSettings(
     val folderTint: FolderTint = FolderTint.AMBER,
     val cornerRadiusDp: Float = 20f,
     val ambientMotion: Boolean = true,
+    val highRefresh120Hz: Boolean = true,
+    val showThumbnails: Boolean = true,
     val showHidden: Boolean = false,
     val showPermissions: Boolean = false,
     val rootEnabled: Boolean = false,
@@ -126,7 +128,7 @@ data class DuplicateGroup(
 data class AiInsight(
     val title: String,
     val body: String,
-    val severity: String, // "safe" | "warn" | "info"
+    val severity: String,
     val actionLabel: String? = null,
     val actionType: String? = null
 )
@@ -134,7 +136,7 @@ data class AiInsight(
 data class AiFileReport(
     val fileName: String,
     val badge: String,
-    val badgeTone: String, // "safe" | "warn" | "info"
+    val badgeTone: String,
     val notes: List<String>
 )
 
@@ -142,3 +144,11 @@ data class ClipboardState(
     val isCut: Boolean,
     val paths: List<String>
 )
+
+sealed class ActiveViewer {
+    data class Video(val file: File, val playlist: List<File>) : ActiveViewer()
+    data class Music(val file: File, val playlist: List<File>) : ActiveViewer()
+    data class Document(val file: File) : ActiveViewer()
+    data class Code(val file: File) : ActiveViewer()
+    data class Images(val file: File, val playlist: List<File>) : ActiveViewer()
+}

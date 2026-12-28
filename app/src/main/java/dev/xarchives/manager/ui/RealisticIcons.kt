@@ -1,16 +1,18 @@
 package dev.xarchives.manager.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,14 +21,57 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.xarchives.manager.core.ThumbnailCache
 import dev.xarchives.manager.data.*
+
+@Composable
+fun ThumbnailOrIcon(
+    entry: FileEntry,
+    pack: IconPackStyle,
+    folderTint: FolderTint,
+    accent: Color,
+    showThumbnails: Boolean,
+    size: Dp = 44.dp
+) {
+    val ext = entry.ext.lowercase()
+    val supportsThumb = showThumbnails && !entry.isDirectory &&
+        ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "mp4", "mkv", "mov", "webm", "3gp", "mp3", "flac", "m4a", "ogg")
+    if (!supportsThumb) {
+        RealisticFileIcon(entry, pack, folderTint, accent, size)
+        return
+    }
+    var thumb by remember(entry.path, entry.lastModified) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(entry.path, entry.lastModified) {
+        thumb = ThumbnailCache.getThumbnail(entry.file, 144)?.asImageBitmap()
+    }
+    val bmp = thumb
+    if (bmp != null) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(size * 0.24f))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(size * 0.24f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (ext in setOf("mp4", "mkv", "mov", "webm", "3gp")) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(size * 0.44f).clip(RoundedCornerShape(99.dp)).background(Color.Black.copy(alpha = 0.55f)))
+            }
+        }
+    } else {
+        RealisticFileIcon(entry, pack, folderTint, accent, size)
+    }
+}
 
 @Composable
 fun RealisticFileIcon(

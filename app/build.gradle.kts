@@ -11,8 +11,8 @@ android {
         applicationId = "dev.xarchives.manager"
         minSdk = 26
         targetSdk = 34
-        versionCode = 350
-        versionName = "3.5.0-glass"
+        versionCode = 400
+        versionName = "4.0.0-pro"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -21,8 +21,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Full unstripped libraries for rock-solid Media3, Junrar, Commons Compress & 120 FPS stability
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -30,7 +31,6 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         debug {
-            applicationIdSuffix = ""
             isDebuggable = true
         }
     }
@@ -55,6 +55,7 @@ android {
             excludes += "/META-INF/DEPENDENCIES"
             excludes += "/META-INF/LICENSE*"
             excludes += "/META-INF/NOTICE*"
+            excludes += "/META-INF/INDEX.LIST"
         }
     }
 }
@@ -73,7 +74,14 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
-    // Real Archive Engine (ZIP, TAR, TAR.GZ, GZ, 7Z with LZMA/LZMA2)
+    // Inbuilt Video & Music Player (Media3 ExoPlayer — MP4, MKV, WEBM, MP3, FLAC, OGG, WAV, M4A, OPUS)
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-common:1.4.1")
+
+    // Full Real Archive Engine (ZIP, 7Z, TAR, TAR.GZ, GZ, BZ2, XZ, RAR v1-v4)
     implementation("org.apache.commons:commons-compress:1.26.2")
     implementation("org.tukaani:xz:1.9")
+    implementation("com.github.junrar:junrar:7.5.5")
+    implementation("org.slf4j:slf4j-nop:2.0.13")
 }

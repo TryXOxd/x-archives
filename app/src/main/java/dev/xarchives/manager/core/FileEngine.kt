@@ -61,9 +61,12 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
 
     fun isArchiveName(name: String): Boolean {
         val lower = name.lowercase()
-        return lower.endsWith(".zip") || lower.endsWith(".7z") || lower.endsWith(".tar") ||
-            lower.endsWith(".tar.gz") || lower.endsWith(".tgz") || lower.endsWith(".gz") ||
-            lower.endsWith(".apks") || lower.endsWith(".xapk")
+        return lower.endsWith(".zip") || lower.endsWith(".7z") || lower.endsWith(".rar") ||
+            lower.endsWith(".tar") || lower.endsWith(".tar.gz") || lower.endsWith(".tgz") ||
+            lower.endsWith(".tar.bz2") || lower.endsWith(".tbz2") || lower.endsWith(".tar.xz") ||
+            lower.endsWith(".txz") || lower.endsWith(".gz") || lower.endsWith(".bz2") ||
+            lower.endsWith(".xz") || lower.endsWith(".jar") || lower.endsWith(".apks") ||
+            lower.endsWith(".xapk")
     }
 
     private fun permsOf(file: File): String {
@@ -155,13 +158,14 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
             }.sortedBy { it.name.lowercase() }
         }
         val out = mutableListOf<FileEntry>()
-        walkLimited(baseDir, showHidden, maxDepth = 4, maxFiles = 250) { f ->
+        walkLimited(baseDir, showHidden, maxDepth = 4, maxFiles = 300) { f ->
             if (f.isFile) {
                 val e = f.extension.lowercase()
                 val match = when (category) {
                     FileCategory.ARCHIVES -> isArchiveName(f.name)
                     FileCategory.APK -> e == "apk" || e == "apks" || e == "xapk"
-                    FileCategory.MEDIA -> e in setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "mov", "mp3", "flac", "ogg", "wav")
+                    FileCategory.MEDIA -> e in setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "mov", "webm", "avi", "mp3", "flac", "ogg", "wav", "m4a", "opus")
+                    FileCategory.DOCS -> e in setOf("pdf", "docx", "odt", "txt", "md", "json", "kt", "java", "py", "js", "ts", "html", "css", "xml", "csv", "sh", "yaml", "log")
                     else -> true
                 }
                 if (match) out.add(toEntry(f, favs, tags))

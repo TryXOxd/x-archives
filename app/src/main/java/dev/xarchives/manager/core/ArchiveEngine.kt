@@ -1,5 +1,6 @@
 package dev.xarchives.manager.core
 
+import com.github.junrar.Archive
 import dev.xarchives.manager.data.ArchiveEntryItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -7,8 +8,10 @@ import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -22,7 +25,8 @@ import java.util.zip.ZipOutputStream
 class ArchiveEngine {
 
     private fun safeChild(destDir: File, entryName: String): File {
-        val out = File(destDir, entryName)
+        val clean = entryName.replace('\\', File.separatorChar)
+        val out = File(destDir, clean)
         val destCanon = destDir.canonicalPath
         val outCanon = out.canonicalPath
         if (!outCanon.startsWith(destCanon + File.separator) && outCanon != destCanon) {
@@ -35,52 +39,59 @@ class ArchiveEngine {
         runCatching {
             val lower = archive.name.lowercase()
             when {
-                lower.endsWith(".zip") || lower.endsWith(".apks") || lower.endsWith(".xapk") || lower.endsWith(".apk") -> {
+                lower.endsWith(".zip") || lower.endsWith(".apks") || lower.endsWith(".xapk") || lower.endsWith(".apk") || lower.endsWith(".jar") -> {
                     ZipFile(archive).use { zf ->
                         zf.entries().asSequence().map { e ->
                             ArchiveEntryItem(e.name, e.size.coerceAtLeast(0L), e.compressedSize.coerceAtLeast(0L), e.isDirectory)
-                        }.take(400).toList()
+                        }.take(600).toList()
                     }
                 }
                 lower.endsWith(".7z") -> {
                     SevenZFile.Builder().setFile(archive).get().use { sz ->
                         val items = mutableListOf<ArchiveEntryItem>()
                         var entry = sz.nextEntry
-                        while (entry != null && items.size < 400) {
+                        while (entry != null && items.size < 600) {
                             items.add(ArchiveEntryItem(entry.name, entry.size.coerceAtLeast(0L), 0L, entry.isDirectory))
                             entry = sz.nextEntry
                         }
                         items
                     }
                 }
-                lower.endsWith(".tar.gz") || lower.endsWith(".tgz") -> {
-                    TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { tis ->
-                        val items = mutableListOf<ArchiveEntryItem>()
-                        var entry = tis.nextEntry
-                        while (entry != null && items.size < 400) {
-                            items.add(ArchiveEntryItem(entry.name, entry.size.coerceAtLeast(0L), 0L, entry.isDirectory))
-                            entry = tis.nextEntry
+                lower.endsWith(".rar") -> {
+                    Archive(archive).use { rar ->
+                        rar.fileHeaders.take(600).map { h ->
+                            ArchiveEntryItem(h.fileName, h.fullUnpackSize.coerceAtLeast(0L), h.fullPackSize.coerceAtLeast(0L), h.isDirectory)
                         }
-                        items
                     }
+                }
+                lower.endsWith(".tar.gz") || lower.endsWith(".tgz") -> {
+                    TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { listTar(it) }
+                }
+                lower.endsWith(".tar.bz2") || lower.endsWith(".tbz2") -> {
+                    TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { listTar(it) }
+                }
+                lower.endsWith(".tar.xz") || lower.endsWith(".txz") -> {
+                    TarArchiveInputStream(XZCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { listTar(it) }
                 }
                 lower.endsWith(".tar") -> {
-                    TarArchiveInputStream(BufferedInputStream(FileInputStream(archive))).use { tis ->
-                        val items = mutableListOf<ArchiveEntryItem>()
-                        var entry = tis.nextEntry
-                        while (entry != null && items.size < 400) {
-                            items.add(ArchiveEntryItem(entry.name, entry.size.coerceAtLeast(0L), 0L, entry.isDirectory))
-                            entry = tis.nextEntry
-                        }
-                        items
-                    }
+                    TarArchiveInputStream(BufferedInputStream(FileInputStream(archive))).use { listTar(it) }
                 }
-                lower.endsWith(".gz") -> {
-                    listOf(ArchiveEntryItem(archive.name.removeSuffix(".gz"), archive.length(), archive.length(), false))
-                }
+                lower.endsWith(".gz") -> listOf(ArchiveEntryItem(archive.name.removeSuffix(".gz"), archive.length(), archive.length(), false))
+                lower.endsWith(".bz2") -> listOf(ArchiveEntryItem(archive.name.removeSuffix(".bz2"), archive.length(), archive.length(), false))
+                lower.endsWith(".xz") -> listOf(ArchiveEntryItem(archive.name.removeSuffix(".xz"), archive.length(), archive.length(), false))
                 else -> error("Unsupported archive format")
             }
         }
+    }
+
+    private fun listTar(tis: TarArchiveInputStream): List<ArchiveEntryItem> {
+        val items = mutableListOf<ArchiveEntryItem>()
+        var entry = tis.nextEntry
+        while (entry != null && items.size < 600) {
+            items.add(ArchiveEntryItem(entry.name, entry.size.coerceAtLeast(0L), 0L, entry.isDirectory))
+            entry = tis.nextEntry
+        }
+        return items
     }
 
     suspend fun testIntegrity(archive: File): Result<String> = withContext(Dispatchers.IO) {
@@ -106,7 +117,7 @@ class ArchiveEngine {
                 "Verified $count entries • CRC32 OK (0 errors)"
             } else {
                 val entries = listEntries(archive).getOrThrow()
-                "Header & listing OK (${entries.size} entries)"
+                "Archive header OK (${entries.size} entries)"
             }
         }
     }
@@ -121,7 +132,7 @@ class ArchiveEngine {
             destDir.mkdirs()
             val lower = archive.name.lowercase()
             when {
-                lower.endsWith(".zip") || lower.endsWith(".apks") || lower.endsWith(".xapk") -> {
+                lower.endsWith(".zip") || lower.endsWith(".apks") || lower.endsWith(".xapk") || lower.endsWith(".jar") -> {
                     ZipFile(archive).use { zf ->
                         val all = zf.entries().toList()
                         all.forEachIndexed { idx, e ->
@@ -156,21 +167,44 @@ class ArchiveEngine {
                         }
                     }
                 }
-                lower.endsWith(".tar.gz") || lower.endsWith(".tgz") -> {
-                    TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { tis ->
-                        extractTarStream(tis, destDir, onProgress)
+                lower.endsWith(".rar") -> {
+                    Archive(archive).use { rar ->
+                        val headers = rar.fileHeaders
+                        headers.forEachIndexed { idx, h ->
+                            val out = safeChild(destDir, h.fileName)
+                            if (h.isDirectory) out.mkdirs() else {
+                                out.parentFile?.mkdirs()
+                                FileOutputStream(out).use { fos -> rar.extractFile(h, fos) }
+                            }
+                            onProgress((idx + 1).toFloat() / headers.size.coerceAtLeast(1), h.fileName)
+                        }
                     }
                 }
+                lower.endsWith(".tar.gz") || lower.endsWith(".tgz") -> {
+                    TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { extractTarStream(it, destDir, onProgress) }
+                }
+                lower.endsWith(".tar.bz2") || lower.endsWith(".tbz2") -> {
+                    TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { extractTarStream(it, destDir, onProgress) }
+                }
+                lower.endsWith(".tar.xz") || lower.endsWith(".txz") -> {
+                    TarArchiveInputStream(XZCompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { extractTarStream(it, destDir, onProgress) }
+                }
                 lower.endsWith(".tar") -> {
-                    TarArchiveInputStream(BufferedInputStream(FileInputStream(archive))).use { tis ->
-                        extractTarStream(tis, destDir, onProgress)
-                    }
+                    TarArchiveInputStream(BufferedInputStream(FileInputStream(archive))).use { extractTarStream(it, destDir, onProgress) }
                 }
                 lower.endsWith(".gz") -> {
                     val out = safeChild(destDir, archive.name.removeSuffix(".gz"))
-                    GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive))).use { inp ->
-                        FileOutputStream(out).use { inp.copyTo(it) }
-                    }
+                    GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive))).use { inp -> FileOutputStream(out).use { inp.copyTo(it) } }
+                    onProgress(1f, out.name)
+                }
+                lower.endsWith(".bz2") -> {
+                    val out = safeChild(destDir, archive.name.removeSuffix(".bz2"))
+                    BZip2CompressorInputStream(BufferedInputStream(FileInputStream(archive))).use { inp -> FileOutputStream(out).use { inp.copyTo(it) } }
+                    onProgress(1f, out.name)
+                }
+                lower.endsWith(".xz") -> {
+                    val out = safeChild(destDir, archive.name.removeSuffix(".xz"))
+                    XZCompressorInputStream(BufferedInputStream(FileInputStream(archive))).use { inp -> FileOutputStream(out).use { inp.copyTo(it) } }
                     onProgress(1f, out.name)
                 }
                 else -> error("Unsupported archive format")
@@ -204,11 +238,8 @@ class ArchiveEngine {
         runCatching {
             val allFiles = mutableListOf<Pair<File, String>>()
             fun collect(f: File, rel: String) {
-                if (f.isDirectory) {
-                    f.listFiles()?.forEach { child -> collect(child, "$rel/${child.name}") }
-                } else {
-                    allFiles.add(f to rel)
-                }
+                if (f.isDirectory) f.listFiles()?.forEach { child -> collect(child, "$rel/${child.name}") }
+                else allFiles.add(f to rel)
             }
             sources.forEach { src -> collect(src, src.name) }
             val total = allFiles.size.coerceAtLeast(1)
@@ -218,8 +249,7 @@ class ArchiveEngine {
                     TarArchiveOutputStream(GzipCompressorOutputStream(BufferedOutputStream(FileOutputStream(destFile)))).use { tos ->
                         tos.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
                         allFiles.forEachIndexed { idx, (file, rel) ->
-                            val entry = TarArchiveEntry(file, rel)
-                            tos.putArchiveEntry(entry)
+                            tos.putArchiveEntry(TarArchiveEntry(file, rel))
                             FileInputStream(file).use { it.copyTo(tos) }
                             tos.closeArchiveEntry()
                             onProgress((idx + 1).toFloat() / total, rel)

@@ -1,35 +1,26 @@
-# X-ARCHIVES ⚡
+# X-ARCHIVES v4.0.0-pro ⚡
 
-A clean, **100% free, ad-free, subscription-free** frosted-glass Android file manager & archive utility built with **Kotlin + Jetpack Compose + Material 3**.
+A **120 Hz, 100% free, ad-free, subscription-free, offline** frosted-glass Android file manager, archive suite, media player, document viewer & code editor built with **Kotlin + Jetpack Compose + Media3 ExoPlayer**.
 
 ## Features
-- **Frosted Glass UI & Live Customization (inside Settings)**
-  - Strictly **2 Themes (`Dark` & `Light`)** with 8 accent colors
-  - Glass styles (`Ultra` / `Frosted` / `Solid`), Glass Opacity & Blur sliders
-  - **File Name Glass Styles** (`Glass Pill` / `Color Tint` / `Bordered` / `Minimal`)
-  - 7 built-in animated procedural wallpapers + **Gallery Photo Wallpaper Picker**
-  - Switchable **Icon Packs** (`Realistic 3D`, `Frost Tile`, `Flat`) & Folder Color Tints
-- **Full File Manager & Archive Suite**
-  - Always-visible **Folder Tabs** (`Internal`, `Download`, `+ Tab`)
-  - **Touch-and-hold Glass Context Menu** (Cut, Copy, Extract/Zip, Open, Rename, Star, Color Tag, AI Analyze, Details & SHA-256, Delete)
-  - Crisp icons on Copy / Cut / Paste / Zip / Rename / Tag / Delete
-  - Real **ZIP / 7Z / TAR / TAR.GZ / GZ** engine (browse inside, CRC32 test, zip-slip-safe extract, compress)
-  - Real **Recycle Bin (Trash)** with Restore / Restore All / Empty
-  - **Batch Smart Renamer**, **Code/Text Editor**, **Image Viewer** (with Set as Wallpaper), **APK Inspector & Installer**
-- **Storage Analyzer & 100% Offline Local AI**
-  - Animated storage donut chart, cache cleaner, SHA-256 duplicate finder, large files list
-  - Lightweight on-device AI (`0 KB uploaded`, zero internet permission!) for duplicate checks, APK permission audits, root tidiness auto-organization, and text/code keyword scanning
-- **System & Privacy**
-  - Optional **Root Explorer (`su`)** mode, hidden `.dotfiles`, Unix permissions
-  - **Zero `INTERNET` permission** — completely offline & private
+- **120 Hz Smooth Glass Engine**
+  - Requests highest hardware display refresh rate (`90 / 120 / 144 Hz`) matching physical resolution
+  - Hardware-accelerated UI, smooth animated transitions, async LRU media thumbnail cache (photos, video frames, album art)
+  - Unified **Settings**: Strictly **2 Themes (`Dark` & `Light`)**, 8 accent colors, Glass styles (`Ultra` / `Frosted` / `Solid`), **File Name Glass Pills**, 7 animated wallpapers + **Gallery Photo upload**, Icon Packs (`Realistic 3D` / `Frost Tile` / `Flat`), Folder Tints
+- **Inbuilt Players, Viewers & Editor**
+  - **Video Player (Media3 ExoPlayer)**: Glass overlay controls, seekbar, `-10s/+10s`, speed (`0.5x–2x`), Fit/Zoom/Fill, rotate landscape, screen lock, next/prev playlist
+  - **Music Player + Floating Mini-Player**: Embedded album art, spinning vinyl fallback, live animated equalizer bars, shuffle/repeat/speed, queue drawer, background mini-player
+  - **Document & PDF Viewer**: Native Android `PdfRenderer` (pinch-to-zoom, pan, dark invert reading mode), CSV table viewer, DOCX/ODT text extraction, Markdown reader
+  - **IDE Text & Code Editor**: Line numbers, syntax highlighting, Find & Replace, Undo/Redo, font zoom, word wrap, live stats & disk save
+  - **Image Viewer**: Pinch-zoom, double-tap zoom, rotate 90°, prev/next, resolution readout, 1-tap **Set as Wallpaper**
+- **Complete File Manager & Archive Suite**
+  - Real **ZIP / 7Z / RAR / TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / GZ / BZ2 / XZ / JAR** engine (browse inside, CRC32 test, zip-slip-safe extract, compress)
+  - Always-visible **Folder Tabs**, **Touch-and-Hold Glass Context Menu** (Cut, Copy, Extract/Zip, Rename, Star, Color Tag, AI Analyze, Details & SHA-256, Delete), Batch Rename, Recycle Bin
+  - **Storage Analyzer** (donut chart, cache clean, SHA-256 duplicate finder, large files) + **100% Offline Local AI** + optional **Root (`su`) Explorer**
+  - **Zero `INTERNET` permission** — 100% private & offline
 
 ## Download APK
-Grab the latest installable `.apk` from the **[Releases](../../releases)** page!
-
-## Build Locally
-```bash
-gradle assembleRelease
-```
+Grab **`X-ARCHIVES-v4.0.0-pro.apk`** from the **[Releases](../../releases)** page!
 
 ---
-Created by **TryXOxd** • Version `3.5.0-glass`
+Created by **TryXOxd** • Version `4.0.0-pro`

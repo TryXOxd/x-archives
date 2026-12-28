@@ -38,6 +38,7 @@ fun SettingsDialog(
     tokens: GlassTokens,
     onUpdate: (AppSettings) -> Unit,
     onPickWallpaper: () -> Unit,
+    onRefreshRateChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var tab by remember { mutableStateOf(0) } // 0=Customize, 1=System & Root, 2=About
@@ -262,6 +263,13 @@ fun SettingsDialog(
                     }
 
                     1 -> {
+                        ToggleRow("120 Hz Smooth Mode", "Lock highest display refresh rate (90/120/144Hz)", settings.highRefresh120Hz, tokens) {
+                            onUpdate(settings.copy(highRefresh120Hz = it))
+                            onRefreshRateChanged(it)
+                        }
+                        ToggleRow("Live Media Thumbnails", "Show real photo, video & album art previews", settings.showThumbnails, tokens) {
+                            onUpdate(settings.copy(showThumbnails = it))
+                        }
                         ToggleRow("Show Hidden .dotfiles", "Reveal files starting with '.'", settings.showHidden, tokens) {
                             onUpdate(settings.copy(showHidden = it))
                         }
@@ -333,8 +341,8 @@ fun SettingsDialog(
                             }
                         }
 
-                        InfoBlock("Creator Details", "TryXOxd\nCrafted as a clean, fast, customizable frosted-glass file manager & archive suite.", tokens)
-                        InfoBlock("Archive Engines", "Native ZIP (java.util.zip) • 7Z (Commons Compress + XZ) • TAR / TAR.GZ / GZ • APK Inspector.", tokens)
+                        InfoBlock("Creator Details", "TryXOxd\n120 Hz frosted-glass file manager, archive suite, inbuilt players & offline AI.", tokens)
+                        InfoBlock("Built-In Engines", "Media3 Video & Music Player • Native PDF/DOCX/CSV Viewer • IDE Code Editor • ZIP / 7Z / RAR / TAR.GZ / BZ2 / XZ • APK Inspector.", tokens)
 
                         Row(
                             modifier = Modifier

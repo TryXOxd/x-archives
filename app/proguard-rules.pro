@@ -1,5 +1,9 @@
 -dontwarn org.apache.commons.compress.**
 -dontwarn org.tukaani.xz.**
+-dontwarn com.github.junrar.**
+-dontwarn org.slf4j.**
 -keep class org.apache.commons.compress.archivers.sevenz.** { *; }
 -keep class org.tukaani.xz.** { *; }
+-keep class com.github.junrar.** { *; }
 -keep class dev.xarchives.manager.data.** { *; }
+-keep class androidx.media3.** { *; }

@@ -21,6 +21,8 @@ class SettingsStore(context: Context) {
         folderTint = runCatching { FolderTint.valueOf(prefs.getString("folderTint", "AMBER")!!) }.getOrDefault(FolderTint.AMBER),
         cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 20f),
         ambientMotion = prefs.getBoolean("ambientMotion", true),
+        highRefresh120Hz = prefs.getBoolean("highRefresh120Hz", true),
+        showThumbnails = prefs.getBoolean("showThumbnails", true),
         showHidden = prefs.getBoolean("showHidden", false),
         showPermissions = prefs.getBoolean("showPermissions", false),
         rootEnabled = prefs.getBoolean("rootEnabled", false),
@@ -45,6 +47,8 @@ class SettingsStore(context: Context) {
             .putString("folderTint", s.folderTint.name)
             .putFloat("cornerRadiusDp", s.cornerRadiusDp)
             .putBoolean("ambientMotion", s.ambientMotion)
+            .putBoolean("highRefresh120Hz", s.highRefresh120Hz)
+            .putBoolean("showThumbnails", s.showThumbnails)
             .putBoolean("showHidden", s.showHidden)
             .putBoolean("showPermissions", s.showPermissions)
             .putBoolean("rootEnabled", s.rootEnabled)

@@ -11,8 +11,9 @@ A **120 Hz, 100% free, ad-free, subscription-free** frosted-glass Android file m
 - **Solid Settings + Expanded Glass & Layout Studio**: Settings is strictly **Solid** for crystal-clear readability. Customization Studio adds **Glass Effects** (`Clear / Prism / Satin / Mirror / Neon Rim`), **Glass Tint Colors**, **Solid Panel Colors**, **Default Start Tab**, **Card Gap**, **Grid Columns**, **Compact Top Bar**, **Storage Card toggle** & **Compact Nav Bar**
 - **Smart Hindi / Hinglish / English AI + Optional Online Gemini**: Understands temporal/folder queries like *"mene kal konsi file download ki thi?"* returning **clickable file cards** instantly on-device, plus optional **Online AI (Gemini)** with your own API key (metadata only!)
 
-## Download APK
-Grab **`X-ARCHIVES-v4.3.0-pro.apk`** from the **[Releases](../../releases)** page!
+## Official Website & Download APK
+- **Website (Live UI + Direct Download + All Versions)**: [tryxoxd.github.io/x-archives](https://tryxoxd.github.io/x-archives/)
+- **Direct APK Releases**: **[Releases](../../releases)** page!
 
 ---
-Created by **TryXOxd** • Version `4.3.0-pro`
+Created by **TryXOxD (Aditya Burbande)** • Version `4.3.0-pro`

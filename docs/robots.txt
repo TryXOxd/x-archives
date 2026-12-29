@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tryxoxd.github.io/x-archives/sitemap.xml

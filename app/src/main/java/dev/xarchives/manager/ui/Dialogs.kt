@@ -51,7 +51,8 @@ fun ContextActionDialog(
     onToggleFav: () -> Unit,
     onAiAnalyze: () -> Unit,
     onInfo: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onShare: (() -> Unit)? = null
 ) {
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(tokens = tokens, popup = true, radius = 26.dp, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
@@ -83,10 +84,13 @@ fun ContextActionDialog(
                     ) { onDismiss(); onExtractOrCompress() }
                 }
 
-                Divider(color = tokens.borderSoft)
+                HorizontalDivider(color = tokens.borderSoft)
 
                 ContextMenuRow(if (entry.isArchive) "Browse Inside" else "Open", Icons.Rounded.OpenInNew, tokens.textMain) { onDismiss(); onOpen() }
                 ContextMenuRow("Rename", Icons.Rounded.DriveFileRenameOutline, tokens.textMain) { onDismiss(); onRename() }
+                if (onShare != null && !entry.isDirectory) {
+                    ContextMenuRow("Share", Icons.Rounded.Share, tokens.textMain) { onDismiss(); onShare() }
+                }
                 ContextMenuRow(if (entry.isFavorite) "Remove Star" else "Add to Saved ★", Icons.Rounded.Star, tokens.warn) { onDismiss(); onToggleFav() }
                 ContextMenuRow("Color Tag", Icons.Rounded.Label, tokens.textMain) { onDismiss(); onTag() }
                 if (aiEnabled) {

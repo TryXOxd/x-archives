@@ -169,6 +169,7 @@ fun AccentPillButton(
 data class WallpaperOption(val id: String, val name: String, val preview: List<Color>)
 
 val BUILTIN_WALLPAPERS = listOf(
+    WallpaperOption("default_photo", "Sky Duo", listOf(Color(0xFF74C2F6), Color(0xFFC1E7FB), Color(0xFF3A4468))),
     WallpaperOption("aurora", "Aurora", listOf(Color(0xFF04131C), Color(0xFF0C4F59), Color(0xFF17D4A8))),
     WallpaperOption("tokyo", "Bokeh", listOf(Color(0xFF10091C), Color(0xFF192B4A), Color(0xFFFF4D7D))),
     WallpaperOption("obsidian", "Silk", listOf(Color(0xFF020408), Color(0xFF101C2C), Color(0xFF27E3F5))),
@@ -206,7 +207,14 @@ fun WallpaperBackdrop(settings: AppSettings, modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize()) {
         val blurMod = if (settings.wpBlurDp > 0f) Modifier.blur(settings.wpBlurDp.dp) else Modifier
         val bmp = customBitmap
-        if (settings.wallpaperId == "custom" && bmp != null) {
+        if (settings.wallpaperId == "default_photo") {
+            Image(
+                painter = androidx.compose.ui.res.painterResource(id = dev.xarchives.manager.R.drawable.default_wallpaper),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().then(blurMod)
+            )
+        } else if (settings.wallpaperId == "custom" && bmp != null) {
             Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(blurMod))
         } else {
             Canvas(modifier = Modifier.fillMaxSize().then(blurMod)) {

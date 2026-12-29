@@ -1,6 +1,7 @@
 package dev.xarchives.manager.ui
 
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -66,7 +67,11 @@ fun XArchivesRootScreen(
     fileEngine: FileEngine,
     archiveEngine: ArchiveEngine,
     aiEngine: LocalAiEngine,
-    onRefreshRateChanged: (Boolean) -> Unit
+    onRefreshRateChanged: (Boolean) -> Unit,
+    isInPipMode: Boolean = false,
+    openMusicSignal: Int = 0,
+    onVideoPipState: (active: Boolean, w: Int, h: Int) -> Unit = { _, _, _ -> },
+    onEnterPip: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -76,12 +81,30 @@ fun XArchivesRootScreen(
     val tokens = remember(settings) { buildGlassTokens(settings) }
     val updateSettings: (AppSettings) -> Unit = { s -> settings = s; store.save(s) }
 
-    // Shared audio controller keeps music alive in the Floating Glass Mini-Player!
+    // Shared audio controller keeps music alive in Foreground Notification + Floating Glass Mini-Player!
     val audioController = remember { AudioPlayerController(context) }
     DisposableEffect(Unit) { onDispose { audioController.release() } }
 
     var activeViewer by remember { mutableStateOf<ActiveViewer?>(null) }
     var hasPermission by remember { mutableStateOf(fileEngine.hasAllFilesAccess()) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        audioController.pushNotification()
+    }
+    fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                runCatching { notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        }
+    }
+
+    LaunchedEffect(openMusicSignal) {
+        if (openMusicSignal > 0 && audioController.currentFile != null) {
+            activeViewer = ActiveViewer.Music(audioController.currentFile!!, audioController.queue)
+        }
+    }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasPermission = fileEngine.hasAllFilesAccess()
@@ -111,6 +134,14 @@ fun XArchivesRootScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
     var updateInfoDlg by remember { mutableStateOf<UpdateInfo?>(null) }
+
+    // Dedicated separate Storage Detail Window state (NOT coupled to Media tab!)
+    var storageDetailCategory by remember { mutableStateOf<StorageCategoryType?>(null) }
+    var storageDetailItems by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var storageDetailLoading by remember { mutableStateOf(false) }
+
+    // Playlist picker launched directly from inside full-screen Music Player
+    var playerPlaylistTarget by remember { mutableStateOf<File?>(null) }
 
     val initialRoot = remember(hasPermission) {
         if (hasPermission) fileEngine.rootStorageDir.absolutePath
@@ -162,6 +193,9 @@ fun XArchivesRootScreen(
 
     fun toast(msg: String) { snackMessage = msg }
     fun reload() { refreshKey++ }
+    fun notifyMediaScan(vararg paths: String) {
+        runCatching { MediaScannerConnection.scanFile(context, paths, null, null) }
+    }
     fun updateActiveTab(fn: (FolderTab) -> FolderTab) { tabs = tabs.map { if (it.id == activeTab.id) fn(it) else it } }
 
     fun openDir(path: String) {
@@ -179,23 +213,51 @@ fun XArchivesRootScreen(
         }
     }
 
+    fun shareFile(file: File) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val ext = file.extension.lowercase()
+            val mime = when {
+                ext in VIDEO_EXTS -> "video/*"
+                ext in AUDIO_EXTS -> "audio/*"
+                ext in IMAGE_EXTS -> "image/*"
+                ext == "pdf" -> "application/pdf"
+                else -> context.contentResolver.getType(uri) ?: "*/*"
+            }
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(i, "Share ${file.name}"))
+        }.onFailure { toast("Cannot share file: ${it.message}") }
+    }
+
     fun openFile(entry: FileEntry) {
         val ext = entry.ext.lowercase()
         when {
             entry.isDirectory -> openDir(entry.path)
-            entry.isArchive -> updateActiveTab { it.copy(archivePath = entry.path, title = entry.name) }
+            entry.isArchive -> {
+                storageDetailCategory = null
+                currentTab = MainNavTab.FILES
+                updateActiveTab { it.copy(archivePath = entry.path, title = entry.name) }
+            }
             ext in VIDEO_EXTS -> {
                 audioController.player.pause()
-                val queue = entries.filter { !it.isDirectory && it.ext.lowercase() in VIDEO_EXTS }.map { it.file }
+                val sourceList = if (storageDetailCategory != null) storageDetailItems else entries
+                val queue = sourceList.filter { !it.isDirectory && it.ext.lowercase() in VIDEO_EXTS }.map { it.file }
                 activeViewer = ActiveViewer.Video(entry.file, queue.ifEmpty { listOf(entry.file) })
             }
             ext in AUDIO_EXTS -> {
-                val queue = entries.filter { !it.isDirectory && it.ext.lowercase() in AUDIO_EXTS }.map { it.file }
+                ensureNotificationPermission()
+                val sourceList = if (storageDetailCategory != null) storageDetailItems else entries
+                val queue = sourceList.filter { !it.isDirectory && it.ext.lowercase() in AUDIO_EXTS }.map { it.file }
                 audioController.playTrack(entry.file, queue.ifEmpty { listOf(entry.file) })
-                activeViewer = ActiveViewer.Music(entry.file, queue.ifEmpty { listOf(entry.file) })
+                activeViewer = ActiveViewer.Music(entry.file, queue)
             }
             ext in IMAGE_EXTS -> {
-                val queue = entries.filter { !it.isDirectory && it.ext.lowercase() in IMAGE_EXTS }.map { it.file }
+                val sourceList = if (storageDetailCategory != null) storageDetailItems else entries
+                val queue = sourceList.filter { !it.isDirectory && it.ext.lowercase() in IMAGE_EXTS }.map { it.file }
                 activeViewer = ActiveViewer.Images(entry.file, queue.ifEmpty { listOf(entry.file) })
             }
             ext in DOC_EXTS -> activeViewer = ActiveViewer.Document(entry.file)
@@ -244,6 +306,13 @@ fun XArchivesRootScreen(
         }
     }
 
+    fun toggleLike(path: String) {
+        val next = likedSongs.toMutableSet()
+        if (!next.add(path)) next.remove(path)
+        likedSongs = next
+        store.setLikedSongs(next)
+    }
+
     // Auto-check GitHub Releases for new APK update on launch
     LaunchedEffect(Unit) {
         if (settings.autoCheckUpdates) {
@@ -283,6 +352,16 @@ fun XArchivesRootScreen(
         }
     }
 
+    // Load dedicated Storage Detail Window sorted Largest -> Smallest
+    LaunchedEffect(storageDetailCategory, refreshKey, settings.showHidden) {
+        val cat = storageDetailCategory
+        if (cat != null) {
+            storageDetailLoading = true
+            storageDetailItems = fileEngine.listStorageCategory(File(initialRoot), cat, settings.showHidden)
+            storageDetailLoading = false
+        }
+    }
+
     LaunchedEffect(showAiDialog) {
         if (showAiDialog) {
             dupGroups = aiEngine.findDuplicates(File(initialRoot))
@@ -299,6 +378,21 @@ fun XArchivesRootScreen(
     }
 
     LaunchedEffect(snackMessage) { if (snackMessage != null) { kotlinx.coroutines.delay(2400); snackMessage = null } }
+
+    // Pure edge-to-edge Video when Android Picture-in-Picture (PiP) is active!
+    if (isInPipMode && activeViewer is ActiveViewer.Video) {
+        val v = activeViewer as ActiveViewer.Video
+        VideoPlayerScreen(
+            initialFile = v.file,
+            playlist = v.playlist,
+            tokens = tokens,
+            isInPipMode = true,
+            onPipStateChanged = onVideoPipState,
+            onEnterPip = onEnterPip,
+            onClose = { activeViewer = null }
+        )
+        return
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         WallpaperBackdrop(settings = settings)
@@ -319,7 +413,7 @@ fun XArchivesRootScreen(
                 }
             }
 
-            // Calm Top Glass Bar (with compact AI sparkle icon moved here!)
+            // Calm Top Glass Bar (with compact AI sparkle icon)
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tokens.accent), contentAlignment = Alignment.Center) {
@@ -351,7 +445,7 @@ fun XArchivesRootScreen(
                         Text(
                             when (currentTab) {
                                 MainNavTab.FILES -> activeTab.archivePath ?: activeTab.dirPath
-                                MainNavTab.STORAGE -> "Visual analyzer & exact categories"
+                                MainNavTab.STORAGE -> "Complete breakdown • Tap to inspect"
                                 MainNavTab.MEDIA -> "${audioTracks.size} songs (>40s) • ${deviceVideos.size} videos • ${deviceDocs.size} docs"
                                 MainNavTab.TRASH -> "${trashList.size} recoverable item(s)"
                             },
@@ -450,14 +544,11 @@ fun XArchivesRootScreen(
                         )
                         MainNavTab.STORAGE -> StorageView(
                             tokens = tokens, stats = storageStats, dupGroups = dupGroups,
-                            onOpenVideos = { mediaSection = MediaSection.VIDEOS; currentTab = MainNavTab.MEDIA },
-                            onOpenAudio = { mediaSection = MediaSection.AUDIO; currentTab = MainNavTab.MEDIA },
-                            onOpenDocs = { mediaSection = MediaSection.DOCS; currentTab = MainNavTab.MEDIA },
-                            onOpenCategory = { category = it; currentTab = MainNavTab.FILES },
+                            onOpenCategoryWindow = { cat -> storageDetailCategory = cat },
                             onOpenFile = ::openFile,
                             onCleanCache = { scope.launch(Dispatchers.IO) { val b = fileEngine.folderSize(context.cacheDir); context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }; withContext(Dispatchers.Main) { toast("Cleaned ${FormatUtils.formatBytes(b)} cache"); reload() } } },
-                            onCleanDuplicates = { scope.launch { val extras = dupGroups.flatMap { it.files.drop(1) }; fileEngine.moveToTrash(extras); toast("Moved ${extras.size} duplicate(s) to Trash"); reload() } },
-                            onTrashLarge = { entry -> scope.launch { fileEngine.moveToTrash(listOf(entry.file)); toast("Moved to Trash"); reload() } }
+                            onCleanDuplicates = { scope.launch { val extras = dupGroups.flatMap { it.files.drop(1) }; fileEngine.moveToTrash(extras); notifyMediaScan(*extras.map { it.absolutePath }.toTypedArray()); toast("Moved ${extras.size} duplicate(s) to Trash"); reload() } },
+                            onTrashLarge = { entry -> scope.launch { fileEngine.moveToTrash(listOf(entry.file)); notifyMediaScan(entry.path); toast("Moved to Trash"); reload() } }
                         )
                         MainNavTab.MEDIA -> MediaHubScreen(
                             section = mediaSection,
@@ -471,15 +562,11 @@ fun XArchivesRootScreen(
                             tokens = tokens,
                             currentPlayingPath = audioController.currentFile?.absolutePath,
                             onPlayAudio = { file, list ->
+                                ensureNotificationPermission()
                                 audioController.playTrack(file, list)
                                 activeViewer = ActiveViewer.Music(file, list)
                             },
-                            onToggleLike = { path ->
-                                val next = likedSongs.toMutableSet()
-                                if (!next.add(path)) next.remove(path)
-                                likedSongs = next
-                                store.setLikedSongs(next)
-                            },
+                            onToggleLike = ::toggleLike,
                             onSavePlaylists = { list ->
                                 playlists = list
                                 store.savePlaylists(list)
@@ -489,12 +576,15 @@ fun XArchivesRootScreen(
                                 activeViewer = ActiveViewer.Video(file, list)
                             },
                             onOpenDocument = ::openDocumentFile,
+                            onFileAction = { f ->
+                                contextTarget = fileEngine.toEntry(f, store.getFavorites(), store.getTags())
+                            },
                             onToast = ::toast
                         )
                         MainNavTab.TRASH -> TrashView(
                             tokens = tokens, items = trashList, iconPack = settings.iconPack, folderTint = settings.folderTint,
-                            onRestore = { entry -> scope.launch { fileEngine.restoreFromTrash(listOf(entry)); toast("Restored ${entry.originalName}"); reload() } },
-                            onRestoreAll = { scope.launch { val n = fileEngine.restoreFromTrash(trashList); toast("Restored $n item(s)"); reload() } },
+                            onRestore = { entry -> scope.launch { fileEngine.restoreFromTrash(listOf(entry)); notifyMediaScan(entry.originalPath); toast("Restored ${entry.originalName}"); reload() } },
+                            onRestoreAll = { scope.launch { val n = fileEngine.restoreFromTrash(trashList); notifyMediaScan(*trashList.map { it.originalPath }.toTypedArray()); toast("Restored $n item(s)"); reload() } },
                             onEmpty = { scope.launch { fileEngine.deleteTrashPermanently(trashList); toast("Trash emptied"); reload() } }
                         )
                     }
@@ -528,7 +618,7 @@ fun XArchivesRootScreen(
                             ActionBarChip("Zip", Icons.Rounded.FolderZip, tokens.warn) { showCompress = true }
                             ActionBarChip("Rename", Icons.Rounded.DriveFileRenameOutline, tokens.ok) { showBatchRename = true }
                             ActionBarChip("Tag", Icons.Rounded.Label, tokens.textMain) { showTagFor = selectedPaths.toList() }
-                            ActionBarChip("Delete", Icons.Rounded.DeleteOutline, tokens.danger) { scope.launch { fileEngine.moveToTrash(selectedPaths.map { File(it) }); selectedPaths = emptySet(); toast("Moved to Trash"); reload() } }
+                            ActionBarChip("Delete", Icons.Rounded.DeleteOutline, tokens.danger) { scope.launch { val list = selectedPaths.toList(); fileEngine.moveToTrash(list.map { File(it) }); notifyMediaScan(*list.toTypedArray()); selectedPaths = emptySet(); toast("Moved to Trash"); reload() } }
                         }
                     }
                 }
@@ -556,12 +646,14 @@ fun XArchivesRootScreen(
                 }
             }
 
-            // Persistent Floating Glass Mini-Player Bar (when music is playing in background!)
-            if (audioController.currentFile != null) {
+            // Upgraded Floating Glass Mini-Player Bar
+            audioController.currentFile?.let { curTrack ->
                 FloatingMiniPlayer(
                     controller = audioController,
                     tokens = tokens,
-                    onExpand = { audioController.currentFile?.let { activeViewer = ActiveViewer.Music(it, audioController.queue) } },
+                    isLiked = likedSongs.contains(curTrack.absolutePath),
+                    onToggleLike = ::toggleLike,
+                    onExpand = { activeViewer = ActiveViewer.Music(curTrack, audioController.queue) },
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                 )
             }
@@ -612,10 +704,42 @@ fun XArchivesRootScreen(
             }
         }
 
+        // ---- SEPARATE DEDICATED STORAGE DETAIL WINDOW (Largest -> Smallest) ----
+        storageDetailCategory?.let { cat ->
+            StorageDetailWindow(
+                category = cat,
+                items = storageDetailItems,
+                isLoading = storageDetailLoading,
+                settings = settings,
+                tokens = tokens,
+                onOpenFile = ::openFile,
+                onAction = { entry -> contextTarget = entry },
+                onClose = { storageDetailCategory = null }
+            )
+        }
+
         // ---- FULL-SCREEN INBUILT VIEWERS & PLAYERS ----
         when (val v = activeViewer) {
-            is ActiveViewer.Video -> VideoPlayerScreen(v.file, v.playlist, tokens) { activeViewer = null }
-            is ActiveViewer.Music -> MusicPlayerScreen(audioController, tokens) { activeViewer = null }
+            is ActiveViewer.Video -> VideoPlayerScreen(
+                initialFile = v.file,
+                playlist = v.playlist,
+                tokens = tokens,
+                isInPipMode = isInPipMode,
+                onPipStateChanged = onVideoPipState,
+                onEnterPip = onEnterPip,
+                onClose = { activeViewer = null }
+            )
+            is ActiveViewer.Music -> {
+                val curPath = audioController.currentFile?.absolutePath ?: v.file.absolutePath
+                MusicPlayerScreen(
+                    controller = audioController,
+                    tokens = tokens,
+                    isLiked = likedSongs.contains(curPath),
+                    onToggleLike = ::toggleLike,
+                    onAddToPlaylist = { f -> playerPlaylistTarget = f },
+                    onMinimize = { activeViewer = null }
+                )
+            }
             is ActiveViewer.Document -> DocumentViewerScreen(v.file, tokens, onOpenInEditor = { f -> activeViewer = ActiveViewer.Code(f) }) { activeViewer = null }
             is ActiveViewer.Code -> CodeEditorScreen(v.file, tokens, onSaved = { msg -> toast(msg); reload() }) { activeViewer = null }
             is ActiveViewer.Images -> ImageViewerScreen(
@@ -627,10 +751,45 @@ fun XArchivesRootScreen(
                         withContext(Dispatchers.Main) { updateSettings(settings.copy(wallpaperId = "custom", customWallpaperPath = dst.absolutePath)); toast("Wallpaper updated!") }
                     }
                 },
-                onDelete = { imgFile -> scope.launch { fileEngine.moveToTrash(listOf(imgFile)); toast("Moved to Trash"); reload() } },
+                onDelete = { imgFile -> scope.launch { fileEngine.moveToTrash(listOf(imgFile)); notifyMediaScan(imgFile.absolutePath); toast("Moved to Trash"); reload() } },
                 onClose = { activeViewer = null }
             )
             null -> Unit
+        }
+
+        // Playlist picker from inside Music Player
+        playerPlaylistTarget?.let { trFile ->
+            Dialog(onDismissRequest = { playerPlaylistTarget = null }) {
+                GlassCard(tokens = tokens, popup = true, radius = 24.dp) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Add to Playlist", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text(trFile.nameWithoutExtension, color = tokens.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (playlists.isEmpty()) {
+                            Text("Create a playlist in Media → Audio → Playlists first.", color = tokens.textMuted, fontSize = 12.sp)
+                        } else {
+                            playlists.forEach { pl ->
+                                val has = pl.trackPaths.contains(trFile.absolutePath)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).clickable {
+                                        val nextTracks = if (has) pl.trackPaths - trFile.absolutePath else pl.trackPaths + trFile.absolutePath
+                                        val updated = playlists.map { if (it.id == pl.id) it.copy(trackPaths = nextTracks) else it }
+                                        playlists = updated
+                                        store.savePlaylists(updated)
+                                        toast(if (has) "Removed from ${pl.name}" else "Added to ${pl.name}")
+                                        playerPlaylistTarget = null
+                                    }.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(pl.name, color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Icon(if (has) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline, null, tint = if (has) tokens.ok else tokens.accent)
+                                }
+                            }
+                        }
+                        TextButton(onClick = { playerPlaylistTarget = null }, modifier = Modifier.fillMaxWidth()) { Text("Close", color = tokens.textMuted) }
+                    }
+                }
+            }
         }
 
         // ---- DIALOGS ----
@@ -703,14 +862,24 @@ fun XArchivesRootScreen(
                 onToggleFav = { val f = store.getFavorites().toMutableSet(); if (!f.add(target.path)) f.remove(target.path); store.setFavorites(f); reload() },
                 onAiAnalyze = { scope.launch { aiReportDlg = aiEngine.analyzeFile(target.file) } },
                 onInfo = { scope.launch { fileInfoDlg = Triple(target, fileEngine.computeDigest(target.file, "SHA-256"), fileEngine.computeDigest(target.file, "MD5")) } },
-                onDelete = { scope.launch { fileEngine.moveToTrash(listOf(target.file)); toast("Moved to Trash"); reload() } }
+                onDelete = { scope.launch { fileEngine.moveToTrash(listOf(target.file)); notifyMediaScan(target.path); toast("Moved to Trash"); reload() } },
+                onShare = { shareFile(target.file) }
             )
         }
 
         progressState?.let { (t, d, p) -> ProgressOverlayDialog(t, d, p, tokens) }
         if (createFolderDlg) InputNameDialog("New Folder", "", "Folder name", "Create", tokens, { nm -> fileEngine.createFolder(activeTab.dirPath, nm).onSuccess { toast("Created $nm"); reload() }.onFailure { toast("Failed: ${it.message}") }; createFolderDlg = false }) { createFolderDlg = false }
         if (createFileDlg) InputNameDialog("New File", "", "e.g. script.py or notes.md", "Create", tokens, { nm -> fileEngine.createFile(activeTab.dirPath, nm, "").onSuccess { f -> toast("Created $nm"); reload(); activeViewer = ActiveViewer.Code(f) }.onFailure { toast("Failed: ${it.message}") }; createFileDlg = false }) { createFileDlg = false }
-        renameTarget?.let { target -> InputNameDialog("Rename", target.name, "New name", "Save", tokens, { nm -> fileEngine.rename(target.file, nm).onSuccess { toast("Renamed"); reload() }.onFailure { toast("Failed: ${it.message}") }; renameTarget = null }) { renameTarget = null } }
+        renameTarget?.let { target ->
+            InputNameDialog("Rename", target.name, "New name", "Save", tokens, { nm ->
+                fileEngine.rename(target.file, nm).onSuccess { renamed ->
+                    notifyMediaScan(target.path, renamed.absolutePath)
+                    toast("Renamed to ${renamed.name}")
+                    reload()
+                }.onFailure { toast("Failed: ${it.message}") }
+                renameTarget = null
+            }) { renameTarget = null }
+        }
         if (showBatchRename) {
             val targets = if (selectedPaths.isNotEmpty()) selectedPaths.map { File(it) } else entries.filter { !it.isDirectory }.take(6).map { it.file }
             BatchRenameDialog(targets, tokens, { pre, start ->
@@ -875,17 +1044,14 @@ private fun FilesView(
     }
 }
 
-private data class StorageSeg(val label: String, val bytes: Long, val count: Int?, val color: Color, val onClick: () -> Unit)
+private data class StorageSeg(val type: StorageCategoryType, val label: String, val bytes: Long, val count: Int, val color: Color)
 
 @Composable
 private fun StorageView(
     tokens: GlassTokens,
     stats: StorageStats?,
     dupGroups: List<DuplicateGroup>,
-    onOpenVideos: () -> Unit,
-    onOpenAudio: () -> Unit,
-    onOpenDocs: () -> Unit,
-    onOpenCategory: (FileCategory) -> Unit,
+    onOpenCategoryWindow: (StorageCategoryType) -> Unit,
     onOpenFile: (FileEntry) -> Unit,
     onCleanCache: () -> Unit,
     onCleanDuplicates: () -> Unit,
@@ -893,40 +1059,66 @@ private fun StorageView(
 ) {
     if (stats == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = tokens.accent) }; return }
     val segs = listOf(
-        StorageSeg("Videos", stats.videosBytes, stats.videosCount, Color(0xFFFF6584), onOpenVideos),
-        StorageSeg("Photos", stats.imagesBytes, stats.imagesCount, Color(0xFF60C4FF)) { onOpenCategory(FileCategory.PHOTOS) },
-        StorageSeg("Audio (>40s)", stats.audioBytes, stats.audioCount, Color(0xFF00E5FF), onOpenAudio),
-        StorageSeg("Archives", stats.archivesBytes, null, Color(0xFFFFC038)) { onOpenCategory(FileCategory.ARCHIVES) },
-        StorageSeg("APKs", stats.apksBytes, null, Color(0xFF22E58B)) { onOpenCategory(FileCategory.APK) },
-        StorageSeg("Docs", stats.docsBytes, null, Color(0xFF94A3B8), onOpenDocs)
-    ).filter { it.bytes > 0L || (it.count ?: 0) > 0 }
+        StorageSeg(StorageCategoryType.VIDEOS, "Videos", stats.videosBytes, stats.videosCount, Color(0xFFFF6584)),
+        StorageSeg(StorageCategoryType.PHOTOS, "Photos", stats.imagesBytes, stats.imagesCount, Color(0xFF60C4FF)),
+        StorageSeg(StorageCategoryType.AUDIO, "Audio", stats.audioBytes, stats.audioCount, Color(0xFF00E5FF)),
+        StorageSeg(StorageCategoryType.ARCHIVES, "Archives", stats.archivesBytes, stats.archivesCount, Color(0xFFFFC038)),
+        StorageSeg(StorageCategoryType.APKS, "APKs", stats.apksBytes, stats.apksCount, Color(0xFF22E58B)),
+        StorageSeg(StorageCategoryType.DOCS, "Documents", stats.docsBytes, stats.docsCount, Color(0xFFA78BFA)),
+        StorageSeg(StorageCategoryType.OTHER, "Other Files", stats.otherBytes, stats.otherCount, Color(0xFF94A3B8))
+    )
     val sum = segs.sumOf { it.bytes }.coerceAtLeast(1L)
+    val usedPct = ((stats.usedBytes.toFloat() / stats.totalBytes.coerceAtLeast(1L)) * 100).toInt()
     val dupWasted = dupGroups.sumOf { it.sizeBytes * (it.files.size - 1) }
 
-    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), contentPadding = PaddingValues(bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), contentPadding = PaddingValues(bottom = 28.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             GlassCard(tokens = tokens) {
                 Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(124.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {
                             drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, style = Stroke(24f, cap = StrokeCap.Round))
                             var start = -90f
-                            segs.forEach { seg ->
+                            segs.filter { it.bytes > 0L }.forEach { seg ->
                                 val sweep = (seg.bytes.toFloat() / sum) * 360f
                                 drawArc(seg.color, start, sweep.coerceAtLeast(4f) - 2f, false, style = Stroke(24f, cap = StrokeCap.Round))
                                 start += sweep
                             }
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(FormatUtils.formatBytes(stats.usedBytes), color = tokens.textMain, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 14.sp); Text("used", color = tokens.textMuted, fontSize = 11.sp) }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$usedPct%", color = tokens.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 19.sp)
+                            Text(FormatUtils.formatBytes(stats.usedBytes), color = tokens.textMain, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Total: ${FormatUtils.formatBytes(stats.totalBytes)}", color = tokens.textMain, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         Text("Free: ${FormatUtils.formatBytes(stats.freeBytes)}", color = tokens.ok, fontFamily = tokens.fontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("Cache: ${FormatUtils.formatBytes(stats.cacheBytes)}", color = tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = 12.sp)
-                        AccentPillButton(tokens = tokens, onClick = onCleanCache, modifier = Modifier.fillMaxWidth()) { Text("Clean Cache", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                        Text("App Cache: ${FormatUtils.formatBytes(stats.cacheBytes)}", color = tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = 11.sp)
+                        Spacer(Modifier.height(2.dp))
+                        AccentPillButton(tokens = tokens, onClick = onCleanCache, modifier = Modifier.fillMaxWidth()) {
+                            Text("Clean Cache", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
                     }
                 }
             }
         }
+
+        // Quick Separate Window: ALL Files Sorted Largest -> Smallest!
+        item {
+            GlassCard(tokens = tokens, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().clickable { onOpenCategoryWindow(StorageCategoryType.ALL_LARGEST) }) {
+                Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(tokens.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Storage, null, tint = tokens.accent)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Space Hogs (All Largest First)", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                        Text("Open dedicated window sorted biggest → smallest", color = tokens.textMuted, fontSize = 11.sp)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = tokens.accent)
+                }
+            }
+        }
+
         item {
             GlassCard(tokens = tokens) {
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -938,32 +1130,44 @@ private fun StorageView(
                 }
             }
         }
+
+        item { Text("Categories (Tap to open Largest First window)", color = tokens.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 4.dp)) }
+
         items(segs) { seg ->
             val pct = (seg.bytes.toFloat() / sum).coerceIn(0f, 1f)
-            GlassCard(tokens = tokens, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().clickable { seg.onClick() }) {
+            val pctLbl = if (seg.bytes > 0L && pct < 0.01f) "<1%" else "${(pct * 100).toInt()}%"
+            GlassCard(tokens = tokens, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().clickable { onOpenCategoryWindow(seg.type) }) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.size(10.dp).clip(CircleShape).background(seg.color))
-                            Text(if (seg.count != null) "${seg.label} (${seg.count})" else seg.label, color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.Bold, fontSize = (13f * tokens.fontScale).sp)
+                            Text("${seg.label} (${seg.count})", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.Bold, fontSize = (13f * tokens.fontScale).sp)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(FormatUtils.formatBytes(seg.bytes), color = tokens.textMain, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${FormatUtils.formatBytes(seg.bytes)} • $pctLbl", color = tokens.textMain, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             Icon(Icons.Rounded.ChevronRight, null, tint = tokens.textMuted, modifier = Modifier.size(16.dp))
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) { Box(Modifier.fillMaxWidth(pct).fillMaxHeight().clip(CircleShape).background(seg.color)) }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
+                        Box(Modifier.fillMaxWidth(if (seg.bytes > 0L) pct.coerceAtLeast(0.02f) else 0f).fillMaxHeight().clip(CircleShape).background(seg.color))
+                    }
                 }
             }
         }
+
         if (stats.largeFiles.isNotEmpty()) {
-            item { Text("Large Files (>50 MB)", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
-            items(stats.largeFiles) { f ->
+            item {
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Top Large Files", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                    Text("See All →", color = tokens.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenCategoryWindow(StorageCategoryType.ALL_LARGEST) })
+                }
+            }
+            items(stats.largeFiles.take(10)) { f ->
                 GlassCard(tokens = tokens, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().clickable { onOpenFile(f) }) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(f.name, color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (13f * tokens.fontScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(FormatUtils.formatBytes(f.sizeBytes), color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("${FormatUtils.formatBytes(f.sizeBytes)} • ${f.file.parentFile?.name ?: "/"}", color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { onTrashLarge(f) }) { Icon(Icons.Rounded.DeleteOutline, "Trash", tint = tokens.danger) }
                     }

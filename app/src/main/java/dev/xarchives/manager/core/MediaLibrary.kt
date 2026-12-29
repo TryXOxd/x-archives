@@ -13,7 +13,11 @@ import java.io.File
  */
 class MediaLibrary(private val context: Context) {
 
-    suspend fun loadAudioLongerThan40s(): List<AudioTrackItem> = withContext(Dispatchers.IO) {
+    suspend fun loadAudioLongerThan40s(): List<AudioTrackItem> = queryAudio(minDurationMs = 40000L)
+
+    suspend fun loadAllAudioFiles(): List<AudioTrackItem> = queryAudio(minDurationMs = 0L)
+
+    private suspend fun queryAudio(minDurationMs: Long): List<AudioTrackItem> = withContext(Dispatchers.IO) {
         val out = mutableListOf<AudioTrackItem>()
         val projection = arrayOf(
             MediaStore.Audio.Media.DATA,
@@ -24,8 +28,8 @@ class MediaLibrary(private val context: Context) {
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED
         )
-        val selection = "${MediaStore.Audio.Media.DURATION} >= ?"
-        val selectionArgs = arrayOf("40000") // strictly >= 40 seconds!
+        val selection = if (minDurationMs > 0L) "${MediaStore.Audio.Media.DURATION} >= ?" else null
+        val selectionArgs = if (minDurationMs > 0L) arrayOf(minDurationMs.toString()) else null
         val sort = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
 
         runCatching {
@@ -47,7 +51,7 @@ class MediaLibrary(private val context: Context) {
                     val artist = c.getString(aIdx)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown Artist"
                     val album = c.getString(alIdx)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Local Audio"
                     val title = c.getString(tIdx)?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension
-                    out.add(AudioTrackItem(f, path, title, artist, album, c.getLong(dIdx), c.getLong(sIdx), c.getLong(dtIdx)))
+                    out.add(AudioTrackItem(f, path, title, artist, album, c.getLong(dIdx), c.getLong(sIdx).coerceAtLeast(f.length()), c.getLong(dtIdx)))
                 }
             }
         }

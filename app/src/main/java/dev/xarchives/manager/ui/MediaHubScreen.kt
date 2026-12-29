@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,6 +38,7 @@ import dev.xarchives.manager.ui.players.fmtTime
 import java.io.File
 import java.util.UUID
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MediaHubScreen(
     section: MediaSection,
@@ -54,6 +56,7 @@ fun MediaHubScreen(
     onSavePlaylists: (List<UserPlaylist>) -> Unit,
     onPlayVideo: (File, List<File>) -> Unit,
     onOpenDocument: (File) -> Unit,
+    onFileAction: (File) -> Unit,
     onToast: (String) -> Unit
 ) {
     var mediaSearch by remember { mutableStateOf("") }
@@ -241,10 +244,13 @@ fun MediaHubScreen(
                                         .clip(RoundedCornerShape(tokens.radiusSm))
                                         .background(if (isPlaying) tokens.accent.copy(alpha = 0.22f) else tokens.glassBg)
                                         .border(1.dp, if (isPlaying) tokens.accent else tokens.borderSoft, RoundedCornerShape(tokens.radiusSm))
-                                        .clickable { onPlayAudio(track.file, filtered.map { it.file }) }
+                                        .combinedClickable(
+                                            onClick = { onPlayAudio(track.file, filtered.map { it.file }) },
+                                            onLongClick = { onFileAction(track.file) }
+                                        )
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     MediaThumb(track.file, isVideo = false, tokens = tokens, sizeDp = 44)
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -253,11 +259,14 @@ fun MediaHubScreen(
                                         }
                                         Text("${track.artist} • ${fmtTime(track.durationMs)}", color = tokens.textMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    IconButton(onClick = { onToggleLike(track.path) }, modifier = Modifier.size(34.dp)) {
-                                        Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Like", tint = if (liked) Color(0xFFFF4D6D) else tokens.textMuted, modifier = Modifier.size(19.dp))
+                                    IconButton(onClick = { onToggleLike(track.path) }, modifier = Modifier.size(30.dp)) {
+                                        Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Like", tint = if (liked) Color(0xFFFF4D6D) else tokens.textMuted, modifier = Modifier.size(18.dp))
                                     }
-                                    IconButton(onClick = { addToPlaylistTrack = track }, modifier = Modifier.size(34.dp)) {
-                                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist", tint = tokens.textMuted, modifier = Modifier.size(20.dp))
+                                    IconButton(onClick = { addToPlaylistTrack = track }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist", tint = tokens.textMuted, modifier = Modifier.size(19.dp))
+                                    }
+                                    IconButton(onClick = { onFileAction(track.file) }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Rounded.MoreVert, "More", tint = tokens.textMuted, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -294,7 +303,10 @@ fun MediaHubScreen(
                                     .clip(RoundedCornerShape(tokens.radiusSm))
                                     .background(tokens.glassBg)
                                     .border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radiusSm))
-                                    .clickable { onPlayVideo(vid.file, sorted.map { it.file }) }
+                                    .combinedClickable(
+                                        onClick = { onPlayVideo(vid.file, sorted.map { it.file }) },
+                                        onLongClick = { onFileAction(vid.file) }
+                                    )
                                     .padding(9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -313,6 +325,9 @@ fun MediaHubScreen(
                                     }
                                     val res = if (vid.height > 0) "${vid.width}×${vid.height}" else "Video"
                                     Text("${vid.folderName} • $res • ${FormatUtils.formatBytes(vid.sizeBytes)}", color = tokens.textMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = { onFileAction(vid.file) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.MoreVert, "More", tint = tokens.textMuted, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -356,7 +371,10 @@ fun MediaHubScreen(
                                     .clip(RoundedCornerShape(tokens.radiusSm))
                                     .background(tokens.glassBg)
                                     .border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radiusSm))
-                                    .clickable { onOpenDocument(f) }
+                                    .combinedClickable(
+                                        onClick = { onOpenDocument(f) },
+                                        onLongClick = { onFileAction(f) }
+                                    )
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -367,6 +385,9 @@ fun MediaHubScreen(
                                         Text(f.name, color = tokens.textMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Text("${f.extension.uppercase()} • ${FormatUtils.formatBytes(f.length())} • ${FormatUtils.timeAgo(f.lastModified())}", color = tokens.textMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                IconButton(onClick = { onFileAction(f) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.MoreVert, "More", tint = tokens.textMuted, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

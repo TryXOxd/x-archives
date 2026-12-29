@@ -75,6 +75,7 @@ fun SettingsDialog(
                     onUpdate(AppSettings())
                     onToast("Reset customization to defaults")
                 },
+                onToast = onToast,
                 onBack = { page = SettingsSubPage.MENU }
             )
             return@Dialog
@@ -219,7 +220,8 @@ fun SettingsDialog(
                     }
 
                     SettingsSubPage.CHANGELOG -> {
-                        InfoCard("v4.1.0-pro (Latest)", "• In-app GitHub Release Update Checker + Update Available popup\n• New Media Hub tab (Audio >40s with Likes & Playlists, ALL Videos, Docs PDF/HTML/DOCX/CSV/Text)\n• AI moved to compact top-bar icon\n• Dedicated Settings menu list + Full-Screen Next-Level Customization Studio (RGB sliders, Fonts, Nav Style, Icon Size, 9 Wallpapers, Motion Speed, Live Preview!)\n• Exact MediaStore Storage counts & fixed Videos/Photos/Audio filtering\n• Offline-safe HTML WebView viewer", tokens)
+                        InfoCard("v4.2.0-pro (Latest)", "• Background Music Notification (MediaStyle lockscreen & shade controls: Prev / Play-Pause / Next / Close)\n• Spotify / YouTube Music inspired Music Player (album-art aura backdrop, Cover / Vinyl / Wave modes, real Hardware Equalizer & Bass Boost, Sleep Timer, 3-state Repeat, Queue tab)\n• Video Player Picture-in-Picture (PiP) + MX Player-style gestures (left Brightness, right Volume, horizontal Seek, double-tap ±10s, 0.25x–3x speed, Audio/Subtitle tracks + .srt/.vtt loader, A-B Loop, Night Filter)\n• Media Hub Delete, Rename, Share & Details actions on every Song, Video & Document\n• Separate Storage Detail Window sorted Largest → Smallest with rank badges & % share bars across all 7 categories\n• New default Sky Duo wallpaper photo + Export / Import Theme (JSON file & XARCH share code)", tokens)
+                        InfoCard("v4.1.0-pro", "• In-app GitHub Release Update Checker + Update Available popup\n• New Media Hub tab (Audio >40s with Likes & Playlists, ALL Videos, Docs PDF/HTML/DOCX/CSV/Text)\n• AI moved to compact top-bar icon\n• Dedicated Settings menu list + Full-Screen Next-Level Customization Studio\n• Exact MediaStore Storage counts & offline-safe HTML WebView viewer", tokens)
                         InfoCard("v4.0.0-pro", "• 120 Hz display refresh rate lock & LRU thumbnail cache\n• Media3 ExoPlayer Video & Music Player + Floating Mini-Player\n• Native PDF Renderer, DOCX/CSV viewer, IDE Code Editor\n• Real RAR / 7Z / ZIP / TAR.GZ / BZ2 / XZ archive engine", tokens)
                         InfoCard("v3.5.0-glass", "• Initial frosted glass file manager, File Name Glass Pills, Touch-and-hold menu, Tabs, Recycle Bin, Offline AI & Root mode", tokens)
                     }
@@ -276,6 +278,7 @@ private fun CustomizationStudioWindow(
     onUpdate: (AppSettings) -> Unit,
     onPickWallpaper: () -> Unit,
     onReset: () -> Unit,
+    onToast: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val curColor = Color(settings.accentHex)
@@ -395,7 +398,6 @@ private fun CustomizationStudioWindow(
                         BUILTIN_WALLPAPERS.drop(5).forEach { wp ->
                             WpTile(wp, settings.wallpaperId == wp.id, Modifier.weight(1f)) { onUpdate(settings.copy(wallpaperId = wp.id)) }
                         }
-                        Spacer(Modifier.weight(1f))
                     }
                     LabeledSlider("Wallpaper Blur", "${settings.wpBlurDp.toInt()} dp", settings.wpBlurDp, 0f..30f, tokens) { onUpdate(settings.copy(wpBlurDp = it)) }
                     LabeledSlider("Wallpaper Darkness", "${(settings.wpDim * 100).toInt()}%", settings.wpDim, 0f..0.80f, tokens) { onUpdate(settings.copy(wpDim = it)) }
@@ -418,6 +420,102 @@ private fun CustomizationStudioWindow(
                 StudioSection("Typography", tokens) {
                     ChipRow(FontChoice.entries.map { it to it.label }, settings.fontChoice, tokens) { onUpdate(settings.copy(fontChoice = it)) }
                     LabeledSlider("Font Scale", "${"%.2f".format(settings.fontScale)}x", settings.fontScale, 0.85f..1.20f, tokens) { onUpdate(settings.copy(fontScale = it)) }
+                }
+
+                StudioSection("Export & Import Theme", tokens) {
+                    val ctx = LocalContext.current
+                    val clipboardMgr = androidx.compose.ui.platform.LocalClipboardManager.current
+                    var showPasteDlg by remember { mutableStateOf(false) }
+                    var pasteText by remember { mutableStateOf("") }
+                    val themeStore = remember { SettingsStore(ctx) }
+                    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+                    ) { uri ->
+                        if (uri != null) {
+                            runCatching {
+                                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+                                themeStore.importTheme(text, settings).onSuccess { applied ->
+                                    onUpdate(applied)
+                                    onToast("Theme imported successfully!")
+                                }.onFailure { onToast("Import failed: ${it.message}") }
+                            }.onFailure { onToast("Cannot read file") }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        AccentPillButton(
+                            tokens = tokens,
+                            onClick = {
+                                val code = themeStore.exportThemeShareCode(settings)
+                                clipboardMgr.setText(androidx.compose.ui.text.AnnotatedString(code))
+                                runCatching {
+                                    val shareFile = File(ctx.cacheDir, "x-archives-theme.json").apply {
+                                        writeText(themeStore.exportThemeJson(settings))
+                                    }
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", shareFile)
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_TEXT, code)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    ctx.startActivity(Intent.createChooser(send, "Share X-ARCHIVES Theme"))
+                                }
+                                onToast("Theme exported & code copied!")
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Share, null, tint = tokens.onAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Export", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        Row(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(tokens.radiusSm)).background(tokens.glassSoft).border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radiusSm)).clickable { importLauncher.launch("*/*") }.padding(vertical = 9.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.FileOpen, null, tint = tokens.textMain, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Import File", color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(tokens.radiusSm)).background(tokens.glassSoft).border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radiusSm)).clickable { pasteText = ""; showPasteDlg = true }.padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.ContentPaste, null, tint = tokens.accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Paste Theme Share Code (XARCH:...)", color = tokens.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+
+                    if (showPasteDlg) {
+                        Dialog(onDismissRequest = { showPasteDlg = false }) {
+                            GlassCard(tokens = tokens, popup = true, radius = 24.dp) {
+                                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Import Theme Code", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                                    OutlinedTextField(
+                                        value = pasteText,
+                                        onValueChange = { pasteText = it },
+                                        placeholder = { Text("Paste XARCH:... or JSON", color = tokens.textMuted, fontSize = 12.sp) },
+                                        maxLines = 5,
+                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = tokens.textMain, unfocusedTextColor = tokens.textMain, focusedBorderColor = tokens.accent, unfocusedBorderColor = tokens.borderSoft),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        TextButton(onClick = { showPasteDlg = false }, modifier = Modifier.weight(1f)) { Text("Cancel", color = tokens.textMuted) }
+                                        AccentPillButton(
+                                            tokens = tokens,
+                                            onClick = {
+                                                themeStore.importTheme(pasteText, settings).onSuccess { applied ->
+                                                    onUpdate(applied); showPasteDlg = false; onToast("Theme applied!")
+                                                }.onFailure { onToast("Invalid code: ${it.message}") }
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("Apply", color = tokens.onAccent, fontWeight = FontWeight.Bold) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -510,7 +608,19 @@ private fun <T> ChipRow(items: List<Pair<T, String>>, selected: T, tokens: Glass
 @Composable
 private fun WpTile(wp: WallpaperOption, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier = modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(wp.preview)).border(if (selected) 2.dp else 1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        if (wp.id == "default_photo") {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = dev.xarchives.manager.R.drawable.default_wallpaper),
+                contentDescription = wp.name,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (selected) {
+            Box(Modifier.size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+            }
+        }
     }
 }
 

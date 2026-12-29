@@ -26,34 +26,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
-      - name: Build v4.1.0-pro Release APK
+      - name: Build v4.2.0-pro Release APK
         run: gradle assembleRelease --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v4.1.0-pro.apk
+        run: cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v4.2.0-pro.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: X-ARCHIVES-v4.1.0-pro-apk
-          path: X-ARCHIVES-v4.1.0-pro.apk
-      - name: Publish GitHub Release v4.1.0-pro
+          name: X-ARCHIVES-v4.2.0-pro-apk
+          path: X-ARCHIVES-v4.2.0-pro.apk
+      - name: Publish GitHub Release v4.2.0-pro
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v4.1.0-pro >/dev/null 2>&1; then
-            gh release upload v4.1.0-pro X-ARCHIVES-v4.1.0-pro.apk --clobber
+          if gh release view v4.2.0-pro >/dev/null 2>&1; then
+            gh release upload v4.2.0-pro X-ARCHIVES-v4.2.0-pro.apk --clobber
           else
-            gh release create v4.1.0-pro X-ARCHIVES-v4.1.0-pro.apk \
-              --title "X-ARCHIVES v4.1.0-pro (Media Hub + Auto Updates + Studio)" \
-              --notes "Major **X-ARCHIVES v4.1.0-pro** update!
+            gh release create v4.2.0-pro X-ARCHIVES-v4.2.0-pro.apk \
+              --title "X-ARCHIVES v4.2.0-pro (Music Notif + PiP + MX Video + Theme Export)" \
+              --notes "Massive **X-ARCHIVES v4.2.0-pro** upgrade!
 
-          ### What's New in v4.1.0-pro
-          - **In-App Update Checker & Popup**: Automatically checks GitHub Releases for newer APKs on launch (and manually in Settings → Updates) and shows a frosted-glass **New Update Available** popup with 1-tap Download APK
-          - **New Media Hub Tab** (bottom bar: Files · Storage · Media · Trash):
-            - **Audio (>40s)**: Loads ALL device songs 40s+, with **Like (♥)** favorites, **custom Playlists** (create/add/remove/delete), Play All & Shuffle
-            - **Videos**: Loads ALL device videos via Android MediaStore with thumbnails, duration, resolution & sort
-            - **Docs**: Browse PDF, HTML, DOCX, ODT, CSV, TXT/Code with filters + new **offline-safe HTML Viewer**
-          - **AI Moved to Top Bar**: Compact sparkle icon in the top bar opens Local Offline AI without cluttering bottom navigation
-          - **Redesigned Settings + Full-Screen Customization Studio**: Clean vertical menu list (Customization, File Manager & 120 Hz, Root, Updates, App Version, Changelog, About & Creator) — tapping **Customization** opens a dedicated full-screen live Customization Studio with Dark/Light themes, 12 swatches + live RGB sliders, Glass Engine, Name Pill alpha/radius/style, 9 animated wallpapers + Gallery upload, drift speed, Icon size, 7 folder tints, corner roundness, row density, Floating Pill / Docked nav bar, Typography fonts & scale, and pinned live preview
-          - **Exact Storage Analyzer Filtering**: Fixed Videos/Photos/Audio categories with exact MediaStore byte totals & item counts (Videos/Audio/Docs open directly into the matching Media Hub section; Large Files open directly in inbuilt players/viewers)
-          - **Privacy**: \`INTERNET\` permission is used strictly to check \`api.github.com\` for new X-ARCHIVES releases — zero ads, zero tracking, zero subscriptions, zero file uploads."
+          ### What's New in v4.2.0-pro
+          - **Background Music Notification & Lockscreen Controls**: Real Android Foreground Service (\`MediaSession\` + \`Notification.MediaStyle\`) shows album art, song title, artist, Prev / Play-Pause / Next / Close right in the notification shade, lockscreen & Bluetooth headsets (tap notification to reopen the Music Player!)
+          - **Spotify / YouTube Music Inspired Music Player**: Dynamic album-art color aura backdrop, switchable **Cover / Vinyl / Wave** visual modes, **Song / Queue / FX** pill tabs, real hardware **Equalizer & Bass Boost** (Flat, Bass Boost, Pop, Rock, Vocal, Electronic, Classical + band sliders), **Sleep Timer** (5m–60m or End of Track), 3-state Repeat (Off / All / One), Like, Playlist picker, Share, Speed, and upgraded **Floating Mini-Player** with live progress bar
+          - **Video Player Picture-in-Picture (PiP) + MX Player Pro Features**: Dedicated **PiP** button + auto-PiP when going home, MX-style swipe gestures (**Left vertical = Brightness**, **Right vertical = Volume**, **Horizontal = Seek preview**, **Double-tap = ±10s / Play-Pause**), Audio & Subtitle track selector + **external \`.srt/.vtt\` loader**, speed (**0.25x–3x**), **A-B Loop**, **Loop**, **Night Filter**, Fit/Crop/Stretch aspect modes, Rotate, Lock & Playlist drawer
+          - **Media Hub File Actions**: Long-press or tap \`⋮\` on ANY Song, Video, or Document to **Rename, Delete (Trash), Share, Details & SHA-256, Tag, Zip**, etc. (with \`MediaScanner\` sync!)
+          - **Separate Storage Analyzer Window (Largest First)**: Storage categories (**Videos, Photos, Audio, Archives, APKs, Documents, Other** + **All Largest Files**) now open in a dedicated full-screen window sorted strictly **Largest → Smallest** with rank badges (\`#1\`, \`#2\`…), % share bars, search, sort & actions — completely separate from the Media tab!
+          - **New Default Wallpaper**: Bundled crisp anime **Sky Duo** photo wallpaper (still switchable anytime to 9 animated wallpapers or Gallery photo!)
+          - **Theme Export & Import**: Share your exact Customization Studio look as a **\`.json\` file** or copyable **\`XARCH:...\` share code**, and import themes in 1 tap!
+          - **Privacy**: \`INTERNET\` permission is strictly for checking \`api.github.com\` for app updates — zero ads, zero tracking, zero subscriptions."
           fi

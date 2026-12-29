@@ -2,6 +2,7 @@ package dev.xarchives.manager.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -9,41 +10,54 @@ class SettingsStore(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("xarchives_prefs", Context.MODE_PRIVATE)
 
-    fun load(): AppSettings = AppSettings(
-        themeMode = runCatching { AppThemeMode.valueOf(prefs.getString("themeMode", "DARK")!!) }.getOrDefault(AppThemeMode.DARK),
-        accentHex = prefs.getLong("accentHex", 0xFF00E5FF),
-        glassStyle = runCatching { GlassStyle.valueOf(prefs.getString("glassStyle", "FROSTED")!!) }.getOrDefault(GlassStyle.FROSTED),
-        nameStyle = runCatching { NamePillStyle.valueOf(prefs.getString("nameStyle", "PILL")!!) }.getOrDefault(NamePillStyle.PILL),
-        namePillAlpha = prefs.getFloat("namePillAlpha", 0.14f),
-        namePillRadiusDp = prefs.getFloat("namePillRadiusDp", 9f),
-        glassAlpha = prefs.getFloat("glassAlpha", 0.28f),
-        borderGlowAlpha = prefs.getFloat("borderGlowAlpha", 0.22f),
-        cardShadow = prefs.getBoolean("cardShadow", true),
-        wallpaperId = prefs.getString("wallpaperId", "aurora") ?: "aurora",
-        customWallpaperPath = prefs.getString("customWallpaperPath", null),
-        wpBlurDp = prefs.getFloat("wpBlurDp", 14f),
-        wpDim = prefs.getFloat("wpDim", 0.34f),
-        ambientMotion = prefs.getBoolean("ambientMotion", true),
-        motionSpeed = prefs.getFloat("motionSpeed", 1.0f),
-        iconPack = runCatching { IconPackStyle.valueOf(prefs.getString("iconPack", "REALISTIC_3D")!!) }.getOrDefault(IconPackStyle.REALISTIC_3D),
-        iconSizeDp = prefs.getFloat("iconSizeDp", 44f),
-        folderTint = runCatching { FolderTint.valueOf(prefs.getString("folderTint", "AMBER")!!) }.getOrDefault(FolderTint.AMBER),
-        cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 20f),
-        fontChoice = runCatching { FontChoice.valueOf(prefs.getString("fontChoice", "SANS")!!) }.getOrDefault(FontChoice.SANS),
-        fontScale = prefs.getFloat("fontScale", 1.0f),
-        rowDensity = runCatching { RowDensity.valueOf(prefs.getString("rowDensity", "BALANCED")!!) }.getOrDefault(RowDensity.BALANCED),
-        navBarStyle = runCatching { NavBarStyle.valueOf(prefs.getString("navBarStyle", "FLOATING_PILL")!!) }.getOrDefault(NavBarStyle.FLOATING_PILL),
-        highRefresh120Hz = prefs.getBoolean("highRefresh120Hz", true),
-        showThumbnails = prefs.getBoolean("showThumbnails", true),
-        showHidden = prefs.getBoolean("showHidden", false),
-        showPermissions = prefs.getBoolean("showPermissions", false),
-        rootEnabled = prefs.getBoolean("rootEnabled", false),
-        aiEnabled = prefs.getBoolean("aiEnabled", true),
-        autoCheckUpdates = prefs.getBoolean("autoCheckUpdates", true),
-        defaultArchiveFormat = prefs.getString("defaultArchiveFormat", "zip") ?: "zip",
-        gridView = prefs.getBoolean("gridView", false),
-        sortField = runCatching { SortField.valueOf(prefs.getString("sortField", "NAME")!!) }.getOrDefault(SortField.NAME)
-    )
+    fun load(): AppSettings {
+        // One-time migration so upgrading users automatically receive the new default wallpaper photo
+        if (!prefs.getBoolean("v42_default_wp_applied", false)) {
+            val curWp = prefs.getString("wallpaperId", null)
+            val ed = prefs.edit().putBoolean("v42_default_wp_applied", true)
+            if (curWp == null || curWp != "custom") {
+                ed.putString("wallpaperId", "default_photo")
+                ed.putFloat("wpBlurDp", 4f)
+                ed.putFloat("wpDim", 0.28f)
+            }
+            ed.apply()
+        }
+        return AppSettings(
+            themeMode = runCatching { AppThemeMode.valueOf(prefs.getString("themeMode", "DARK")!!) }.getOrDefault(AppThemeMode.DARK),
+            accentHex = prefs.getLong("accentHex", 0xFF00E5FF),
+            glassStyle = runCatching { GlassStyle.valueOf(prefs.getString("glassStyle", "FROSTED")!!) }.getOrDefault(GlassStyle.FROSTED),
+            nameStyle = runCatching { NamePillStyle.valueOf(prefs.getString("nameStyle", "PILL")!!) }.getOrDefault(NamePillStyle.PILL),
+            namePillAlpha = prefs.getFloat("namePillAlpha", 0.14f),
+            namePillRadiusDp = prefs.getFloat("namePillRadiusDp", 9f),
+            glassAlpha = prefs.getFloat("glassAlpha", 0.28f),
+            borderGlowAlpha = prefs.getFloat("borderGlowAlpha", 0.22f),
+            cardShadow = prefs.getBoolean("cardShadow", true),
+            wallpaperId = prefs.getString("wallpaperId", "default_photo") ?: "default_photo",
+            customWallpaperPath = prefs.getString("customWallpaperPath", null),
+            wpBlurDp = prefs.getFloat("wpBlurDp", 4f),
+            wpDim = prefs.getFloat("wpDim", 0.28f),
+            ambientMotion = prefs.getBoolean("ambientMotion", true),
+            motionSpeed = prefs.getFloat("motionSpeed", 1.0f),
+            iconPack = runCatching { IconPackStyle.valueOf(prefs.getString("iconPack", "REALISTIC_3D")!!) }.getOrDefault(IconPackStyle.REALISTIC_3D),
+            iconSizeDp = prefs.getFloat("iconSizeDp", 44f),
+            folderTint = runCatching { FolderTint.valueOf(prefs.getString("folderTint", "AMBER")!!) }.getOrDefault(FolderTint.AMBER),
+            cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 20f),
+            fontChoice = runCatching { FontChoice.valueOf(prefs.getString("fontChoice", "SANS")!!) }.getOrDefault(FontChoice.SANS),
+            fontScale = prefs.getFloat("fontScale", 1.0f),
+            rowDensity = runCatching { RowDensity.valueOf(prefs.getString("rowDensity", "BALANCED")!!) }.getOrDefault(RowDensity.BALANCED),
+            navBarStyle = runCatching { NavBarStyle.valueOf(prefs.getString("navBarStyle", "FLOATING_PILL")!!) }.getOrDefault(NavBarStyle.FLOATING_PILL),
+            highRefresh120Hz = prefs.getBoolean("highRefresh120Hz", true),
+            showThumbnails = prefs.getBoolean("showThumbnails", true),
+            showHidden = prefs.getBoolean("showHidden", false),
+            showPermissions = prefs.getBoolean("showPermissions", false),
+            rootEnabled = prefs.getBoolean("rootEnabled", false),
+            aiEnabled = prefs.getBoolean("aiEnabled", true),
+            autoCheckUpdates = prefs.getBoolean("autoCheckUpdates", true),
+            defaultArchiveFormat = prefs.getString("defaultArchiveFormat", "zip") ?: "zip",
+            gridView = prefs.getBoolean("gridView", false),
+            sortField = runCatching { SortField.valueOf(prefs.getString("sortField", "NAME")!!) }.getOrDefault(SortField.NAME)
+        )
+    }
 
     fun save(s: AppSettings) {
         prefs.edit()
@@ -81,6 +95,77 @@ class SettingsStore(context: Context) {
             .putBoolean("gridView", s.gridView)
             .putString("sortField", s.sortField.name)
             .apply()
+    }
+
+    /** Export only visual customization settings (no paths/root/privacy flags) for safe sharing! */
+    fun exportThemeJson(s: AppSettings): String {
+        return JSONObject().apply {
+            put("format", "x-archives-theme")
+            put("version", 1)
+            put("themeMode", s.themeMode.name)
+            put("accentHex", s.accentHex)
+            put("glassStyle", s.glassStyle.name)
+            put("nameStyle", s.nameStyle.name)
+            put("namePillAlpha", s.namePillAlpha.toDouble())
+            put("namePillRadiusDp", s.namePillRadiusDp.toDouble())
+            put("glassAlpha", s.glassAlpha.toDouble())
+            put("borderGlowAlpha", s.borderGlowAlpha.toDouble())
+            put("cardShadow", s.cardShadow)
+            put("wallpaperId", if (s.wallpaperId == "custom") "default_photo" else s.wallpaperId)
+            put("wpBlurDp", s.wpBlurDp.toDouble())
+            put("wpDim", s.wpDim.toDouble())
+            put("ambientMotion", s.ambientMotion)
+            put("motionSpeed", s.motionSpeed.toDouble())
+            put("iconPack", s.iconPack.name)
+            put("iconSizeDp", s.iconSizeDp.toDouble())
+            put("folderTint", s.folderTint.name)
+            put("cornerRadiusDp", s.cornerRadiusDp.toDouble())
+            put("fontChoice", s.fontChoice.name)
+            put("fontScale", s.fontScale.toDouble())
+            put("rowDensity", s.rowDensity.name)
+            put("navBarStyle", s.navBarStyle.name)
+        }.toString(2)
+    }
+
+    fun exportThemeShareCode(s: AppSettings): String {
+        val compact = exportThemeJson(s).toByteArray(Charsets.UTF_8)
+        return "XARCH:" + Base64.encodeToString(compact, Base64.NO_WRAP)
+    }
+
+    fun importTheme(rawInput: String, current: AppSettings): Result<AppSettings> = runCatching {
+        val trimmed = rawInput.trim()
+        val jsonStr = if (trimmed.startsWith("XARCH:")) {
+            String(Base64.decode(trimmed.removePrefix("XARCH:").trim(), Base64.DEFAULT), Charsets.UTF_8)
+        } else trimmed
+        val o = JSONObject(jsonStr)
+        if (o.has("format") && o.optString("format") != "x-archives-theme") {
+            error("Not an X-ARCHIVES theme file")
+        }
+        val safeWp = o.optString("wallpaperId", current.wallpaperId).let { if (it == "custom") current.wallpaperId else it }
+        current.copy(
+            themeMode = runCatching { AppThemeMode.valueOf(o.optString("themeMode", current.themeMode.name)) }.getOrDefault(current.themeMode),
+            accentHex = o.optLong("accentHex", current.accentHex),
+            glassStyle = runCatching { GlassStyle.valueOf(o.optString("glassStyle", current.glassStyle.name)) }.getOrDefault(current.glassStyle),
+            nameStyle = runCatching { NamePillStyle.valueOf(o.optString("nameStyle", current.nameStyle.name)) }.getOrDefault(current.nameStyle),
+            namePillAlpha = o.optDouble("namePillAlpha", current.namePillAlpha.toDouble()).toFloat().coerceIn(0.04f, 0.45f),
+            namePillRadiusDp = o.optDouble("namePillRadiusDp", current.namePillRadiusDp.toDouble()).toFloat().coerceIn(4f, 18f),
+            glassAlpha = o.optDouble("glassAlpha", current.glassAlpha.toDouble()).toFloat().coerceIn(0.10f, 0.78f),
+            borderGlowAlpha = o.optDouble("borderGlowAlpha", current.borderGlowAlpha.toDouble()).toFloat().coerceIn(0.05f, 0.60f),
+            cardShadow = o.optBoolean("cardShadow", current.cardShadow),
+            wallpaperId = safeWp,
+            wpBlurDp = o.optDouble("wpBlurDp", current.wpBlurDp.toDouble()).toFloat().coerceIn(0f, 30f),
+            wpDim = o.optDouble("wpDim", current.wpDim.toDouble()).toFloat().coerceIn(0f, 0.80f),
+            ambientMotion = o.optBoolean("ambientMotion", current.ambientMotion),
+            motionSpeed = o.optDouble("motionSpeed", current.motionSpeed.toDouble()).toFloat().coerceIn(0.3f, 2.2f),
+            iconPack = runCatching { IconPackStyle.valueOf(o.optString("iconPack", current.iconPack.name)) }.getOrDefault(current.iconPack),
+            iconSizeDp = o.optDouble("iconSizeDp", current.iconSizeDp.toDouble()).toFloat().coerceIn(36f, 56f),
+            folderTint = runCatching { FolderTint.valueOf(o.optString("folderTint", current.folderTint.name)) }.getOrDefault(current.folderTint),
+            cornerRadiusDp = o.optDouble("cornerRadiusDp", current.cornerRadiusDp.toDouble()).toFloat().coerceIn(8f, 30f),
+            fontChoice = runCatching { FontChoice.valueOf(o.optString("fontChoice", current.fontChoice.name)) }.getOrDefault(current.fontChoice),
+            fontScale = o.optDouble("fontScale", current.fontScale.toDouble()).toFloat().coerceIn(0.85f, 1.20f),
+            rowDensity = runCatching { RowDensity.valueOf(o.optString("rowDensity", current.rowDensity.name)) }.getOrDefault(current.rowDensity),
+            navBarStyle = runCatching { NavBarStyle.valueOf(o.optString("navBarStyle", current.navBarStyle.name)) }.getOrDefault(current.navBarStyle)
+        )
     }
 
     fun getFavorites(): Set<String> = prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()

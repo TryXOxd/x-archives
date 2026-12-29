@@ -40,6 +40,17 @@ enum class SortField(val label: String) {
     NAME("Name"), SIZE("Size"), DATE("Date"), TYPE("Type")
 }
 
+enum class StorageCategoryType(val label: String) {
+    ALL_LARGEST("All Largest Files"),
+    VIDEOS("Videos"),
+    PHOTOS("Photos"),
+    AUDIO("Audio"),
+    ARCHIVES("Archives"),
+    APKS("APKs"),
+    DOCS("Documents"),
+    OTHER("Other Files")
+}
+
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentHex: Long = 0xFF00E5FF,
@@ -50,10 +61,10 @@ data class AppSettings(
     val glassAlpha: Float = 0.28f,
     val borderGlowAlpha: Float = 0.22f,
     val cardShadow: Boolean = true,
-    val wallpaperId: String = "aurora",
+    val wallpaperId: String = "default_photo",
     val customWallpaperPath: String? = null,
-    val wpBlurDp: Float = 14f,
-    val wpDim: Float = 0.34f,
+    val wpBlurDp: Float = 4f,
+    val wpDim: Float = 0.28f,
     val ambientMotion: Boolean = true,
     val motionSpeed: Float = 1.0f,
     val iconPack: IconPackStyle = IconPackStyle.REALISTIC_3D,
@@ -172,13 +183,17 @@ data class StorageStats(
     val videosBytes: Long,
     val videosCount: Int,
     val archivesBytes: Long,
+    val archivesCount: Int,
     val apksBytes: Long,
+    val apksCount: Int,
     val imagesBytes: Long,
     val imagesCount: Int,
     val audioBytes: Long,
     val audioCount: Int,
     val docsBytes: Long,
+    val docsCount: Int,
     val otherBytes: Long,
+    val otherCount: Int,
     val cacheBytes: Long,
     val largeFiles: List<FileEntry>
 )

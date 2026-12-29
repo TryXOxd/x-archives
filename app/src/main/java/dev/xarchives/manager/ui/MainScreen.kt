@@ -81,9 +81,16 @@ fun XArchivesRootScreen(
     val tokens = remember(settings) { buildGlassTokens(settings) }
     val updateSettings: (AppSettings) -> Unit = { s -> settings = s; store.save(s) }
 
-    // Shared audio controller keeps music alive in Foreground Notification + Floating Glass Mini-Player!
+    // Persistent Audio & Video Controllers (ZERO restart on PiP + YouTube-style in-app mini video!)
     val audioController = remember { AudioPlayerController(context) }
-    DisposableEffect(Unit) { onDispose { audioController.release() } }
+    val videoController = remember { VideoPlayerController(context) }
+    DisposableEffect(Unit) {
+        videoController.onPipMetaChanged = onVideoPipState
+        onDispose {
+            audioController.release()
+            videoController.release()
+        }
+    }
 
     var activeViewer by remember { mutableStateOf<ActiveViewer?>(null) }
     var hasPermission by remember { mutableStateOf(fileEngine.hasAllFilesAccess()) }
@@ -94,14 +101,13 @@ fun XArchivesRootScreen(
     fun ensureNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                runCatching { notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-            }
+            if (!granted) runCatching { notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
         }
     }
 
     LaunchedEffect(openMusicSignal) {
         if (openMusicSignal > 0 && audioController.currentFile != null) {
+            videoController.minimizeToInAppPip()
             activeViewer = ActiveViewer.Music(audioController.currentFile!!, audioController.queue)
         }
     }
@@ -124,7 +130,7 @@ fun XArchivesRootScreen(
         }
     }
 
-    var currentTab by remember { mutableStateOf(MainNavTab.FILES) }
+    var currentTab by remember { mutableStateOf(settings.defaultStartTab) }
     var mediaSection by remember { mutableStateOf(MediaSection.AUDIO) }
     var category by remember { mutableStateOf(FileCategory.ALL) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -135,12 +141,9 @@ fun XArchivesRootScreen(
     var showFabMenu by remember { mutableStateOf(false) }
     var updateInfoDlg by remember { mutableStateOf<UpdateInfo?>(null) }
 
-    // Dedicated separate Storage Detail Window state (NOT coupled to Media tab!)
     var storageDetailCategory by remember { mutableStateOf<StorageCategoryType?>(null) }
     var storageDetailItems by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
     var storageDetailLoading by remember { mutableStateOf(false) }
-
-    // Playlist picker launched directly from inside full-screen Music Player
     var playerPlaylistTarget by remember { mutableStateOf<File?>(null) }
 
     val initialRoot = remember(hasPermission) {
@@ -166,8 +169,8 @@ fun XArchivesRootScreen(
     var looseCount by remember { mutableStateOf(0) }
     var aiQuery by remember { mutableStateOf("") }
     var aiInsight by remember { mutableStateOf<AiInsight?>(null) }
+    var aiBusy by remember { mutableStateOf(false) }
 
-    // Media Hub state (persisted likes & custom playlists!)
     var audioTracks by remember { mutableStateOf<List<AudioTrackItem>>(emptyList()) }
     var deviceVideos by remember { mutableStateOf<List<VideoLibraryItem>>(emptyList()) }
     var deviceDocs by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -233,6 +236,20 @@ fun XArchivesRootScreen(
         }.onFailure { toast("Cannot share file: ${it.message}") }
     }
 
+    fun startVideo(file: File, queue: List<File>) {
+        audioController.player.pause()
+        audioController.pushNotification()
+        activeViewer = null
+        videoController.openVideo(file, queue)
+    }
+
+    fun startMusic(file: File, queue: List<File>) {
+        ensureNotificationPermission()
+        videoController.stopAndClose()
+        audioController.playTrack(file, queue)
+        activeViewer = ActiveViewer.Music(file, queue)
+    }
+
     fun openFile(entry: FileEntry) {
         val ext = entry.ext.lowercase()
         when {
@@ -243,17 +260,14 @@ fun XArchivesRootScreen(
                 updateActiveTab { it.copy(archivePath = entry.path, title = entry.name) }
             }
             ext in VIDEO_EXTS -> {
-                audioController.player.pause()
                 val sourceList = if (storageDetailCategory != null) storageDetailItems else entries
                 val queue = sourceList.filter { !it.isDirectory && it.ext.lowercase() in VIDEO_EXTS }.map { it.file }
-                activeViewer = ActiveViewer.Video(entry.file, queue.ifEmpty { listOf(entry.file) })
+                startVideo(entry.file, queue.ifEmpty { listOf(entry.file) })
             }
             ext in AUDIO_EXTS -> {
-                ensureNotificationPermission()
                 val sourceList = if (storageDetailCategory != null) storageDetailItems else entries
                 val queue = sourceList.filter { !it.isDirectory && it.ext.lowercase() in AUDIO_EXTS }.map { it.file }
-                audioController.playTrack(entry.file, queue.ifEmpty { listOf(entry.file) })
-                activeViewer = ActiveViewer.Music(entry.file, queue)
+                startMusic(entry.file, queue.ifEmpty { listOf(entry.file) })
             }
             ext in IMAGE_EXTS -> {
                 val sourceList = if (storageDetailCategory != null) storageDetailItems else entries
@@ -313,13 +327,10 @@ fun XArchivesRootScreen(
         store.setLikedSongs(next)
     }
 
-    // Auto-check GitHub Releases for new APK update on launch
     LaunchedEffect(Unit) {
         if (settings.autoCheckUpdates) {
             UpdateChecker.checkLatestUpdate().onSuccess { info ->
-                if (info != null && info.latestTag != store.getDismissedUpdateTag()) {
-                    updateInfoDlg = info
-                }
+                if (info != null && info.latestTag != store.getDismissedUpdateTag()) updateInfoDlg = info
             }
         }
     }
@@ -352,7 +363,6 @@ fun XArchivesRootScreen(
         }
     }
 
-    // Load dedicated Storage Detail Window sorted Largest -> Smallest
     LaunchedEffect(storageDetailCategory, refreshKey, settings.showHidden) {
         val cat = storageDetailCategory
         if (cat != null) {
@@ -369,8 +379,10 @@ fun XArchivesRootScreen(
         }
     }
 
-    BackHandler(enabled = activeViewer != null || activeTab.archivePath != null || (currentTab == MainNavTab.FILES && activeTab.dirPath != initialRoot && activeTab.dirPath != "/")) {
+    val videoFullscreenVisible = videoController.currentFile != null && (videoController.isExpanded || isInPipMode)
+    BackHandler(enabled = videoFullscreenVisible || activeViewer != null || activeTab.archivePath != null || (currentTab == MainNavTab.FILES && activeTab.dirPath != initialRoot && activeTab.dirPath != "/")) {
         when {
+            videoFullscreenVisible && !isInPipMode -> videoController.minimizeToInAppPip() // YouTube-style In-App PiP!
             activeViewer != null -> activeViewer = null
             activeTab.archivePath != null -> updateActiveTab { it.copy(archivePath = null, title = File(it.dirPath).name.ifEmpty { "Internal" }) }
             else -> File(activeTab.dirPath).parentFile?.let { openDir(it.absolutePath) }
@@ -379,411 +391,397 @@ fun XArchivesRootScreen(
 
     LaunchedEffect(snackMessage) { if (snackMessage != null) { kotlinx.coroutines.delay(2400); snackMessage = null } }
 
-    // Pure edge-to-edge Video when Android Picture-in-Picture (PiP) is active!
-    if (isInPipMode && activeViewer is ActiveViewer.Video) {
-        val v = activeViewer as ActiveViewer.Video
-        VideoPlayerScreen(
-            initialFile = v.file,
-            playlist = v.playlist,
-            tokens = tokens,
-            isInPipMode = true,
-            onPipStateChanged = onVideoPipState,
-            onEnterPip = onEnterPip,
-            onClose = { activeViewer = null }
-        )
-        return
-    }
-
+    // Main Root Box — VideoPlayerScreen stays in ONE stable composition slot so PiP NEVER restarts from 0:00!
     Box(modifier = Modifier.fillMaxSize()) {
-        WallpaperBackdrop(settings = settings)
+        if (!isInPipMode) {
+            WallpaperBackdrop(settings = settings)
 
-        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            if (!hasPermission) {
-                GlassCard(tokens = tokens, popup = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.FolderOpen, null, tint = tokens.warn)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Grant All Files Access", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.Bold, fontSize = (13f * tokens.fontScale).sp)
-                            Text("Needed to browse Downloads, DCIM, Media & archives", color = tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = (11f * tokens.fontScale).sp)
-                        }
-                        AccentPillButton(tokens = tokens, onClick = ::requestStoragePermission) {
-                            Text("Allow", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                if (!hasPermission) {
+                    GlassCard(tokens = tokens, popup = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Rounded.FolderOpen, null, tint = tokens.warn)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Grant All Files Access", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.Bold, fontSize = (13f * tokens.fontScale).sp)
+                                Text("Needed to browse Downloads, DCIM, Media & archives", color = tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = (11f * tokens.fontScale).sp)
+                            }
+                            AccentPillButton(tokens = tokens, onClick = ::requestStoragePermission) {
+                                Text("Allow", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
-            }
 
-            // Calm Top Glass Bar (with compact AI sparkle icon)
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tokens.accent), contentAlignment = Alignment.Center) {
-                        Text("X", color = tokens.onAccent, fontWeight = FontWeight.Black, fontSize = 18.sp)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                when (currentTab) {
-                                    MainNavTab.FILES -> if (activeTab.archivePath != null) File(activeTab.archivePath).name else activeTab.title
-                                    MainNavTab.STORAGE -> "Storage"
-                                    MainNavTab.MEDIA -> "Media Hub"
-                                    MainNavTab.TRASH -> "Recycle Bin"
-                                },
-                                color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = (17f * tokens.fontScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            if (settings.highRefresh120Hz) {
-                                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(tokens.ok.copy(alpha = 0.2f)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                                    Text("120Hz", color = tokens.ok, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                // Top Bar (respects Compact Top Bar layout toggle!)
+                val topVPad = if (settings.compactTopBar) 4.dp else 8.dp
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = topVPad), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(modifier = Modifier.size(if (settings.compactTopBar) 30.dp else 36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFE11D48)), contentAlignment = Alignment.Center) {
+                            Text("X", color = Color(0xFFFFD166), fontWeight = FontWeight.Black, fontSize = if (settings.compactTopBar) 15.sp else 18.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    when (currentTab) {
+                                        MainNavTab.FILES -> if (activeTab.archivePath != null) File(activeTab.archivePath).name else activeTab.title
+                                        MainNavTab.STORAGE -> "Storage"
+                                        MainNavTab.MEDIA -> "Media Hub"
+                                        MainNavTab.TRASH -> "Recycle Bin"
+                                    },
+                                    color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = ((if (settings.compactTopBar) 15f else 17f) * tokens.fontScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                if (settings.highRefresh120Hz && !settings.compactTopBar) {
+                                    Box(Modifier.clip(RoundedCornerShape(6.dp)).background(tokens.ok.copy(alpha = 0.2f)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                                        Text("120Hz", color = tokens.ok, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
+                                if (settings.rootEnabled) {
+                                    Box(Modifier.clip(RoundedCornerShape(6.dp)).background(tokens.danger.copy(alpha = 0.22f)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                                        Text("ROOT", color = tokens.danger, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                    }
                                 }
                             }
-                            if (settings.rootEnabled) {
-                                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(tokens.danger.copy(alpha = 0.22f)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                                    Text("ROOT", color = tokens.danger, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                }
+                            if (!settings.compactTopBar) {
+                                Text(
+                                    when (currentTab) {
+                                        MainNavTab.FILES -> activeTab.archivePath ?: activeTab.dirPath
+                                        MainNavTab.STORAGE -> "Complete breakdown • Tap to inspect"
+                                        MainNavTab.MEDIA -> "${audioTracks.size} songs (>40s) • ${deviceVideos.size} videos • ${deviceDocs.size} docs"
+                                        MainNavTab.TRASH -> "${trashList.size} recoverable item(s)"
+                                    },
+                                    color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                        Text(
-                            when (currentTab) {
-                                MainNavTab.FILES -> activeTab.archivePath ?: activeTab.dirPath
-                                MainNavTab.STORAGE -> "Complete breakdown • Tap to inspect"
-                                MainNavTab.MEDIA -> "${audioTracks.size} songs (>40s) • ${deviceVideos.size} videos • ${deviceDocs.size} docs"
-                                MainNavTab.TRASH -> "${trashList.size} recoverable item(s)"
-                            },
-                            color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    }
+
+                    Row(modifier = Modifier.clip(RoundedCornerShape(tokens.radiusSm)).background(tokens.glassBg).border(1.dp, tokens.border, RoundedCornerShape(tokens.radiusSm)).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (settings.aiEnabled) {
+                            IconButton(onClick = { showAiDialog = true }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.AutoAwesome, "Smart AI", tint = tokens.accent, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                        IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Search, "Search", tint = tokens.textMain, modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(onClick = { showSettings = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Settings, "Settings", tint = tokens.textMain, modifier = Modifier.size(19.dp))
+                        }
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.MoreVert, "More", tint = tokens.textMain, modifier = Modifier.size(19.dp))
+                            }
+                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                DropdownMenuItem(text = { Text(if (settings.gridView) "List View" else "Grid View") }, onClick = { updateSettings(settings.copy(gridView = !settings.gridView)); showMoreMenu = false })
+                                DropdownMenuItem(text = { Text("Sort: ${settings.sortField.label}") }, onClick = { updateSettings(settings.copy(sortField = SortField.entries[(settings.sortField.ordinal + 1) % SortField.entries.size])); showMoreMenu = false })
+                                DropdownMenuItem(text = { Text("New Folder") }, onClick = { createFolderDlg = true; showMoreMenu = false })
+                                DropdownMenuItem(text = { Text("New File / Code") }, onClick = { createFileDlg = true; showMoreMenu = false })
+                                DropdownMenuItem(text = { Text("New Tab") }, onClick = { val id = UUID.randomUUID().toString(); tabs = tabs + FolderTab(id, "Internal", initialRoot); activeTabId = id; showMoreMenu = false })
+                                DropdownMenuItem(text = { Text("Batch Rename") }, onClick = { showBatchRename = true; showMoreMenu = false })
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = searchOpen) {
+                    GlassCard(tokens = tokens, popup = true, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it; if (currentTab != MainNavTab.FILES) currentTab = MainNavTab.FILES },
+                            placeholder = { Text("Search files, videos, music, PDFs, .zip, .rar...", color = tokens.textMuted, fontSize = 12.sp) },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = tokens.accent) },
+                            trailingIcon = { IconButton(onClick = { searchQuery = ""; searchOpen = false }) { Icon(Icons.Rounded.Close, null, tint = tokens.textMuted) } },
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = tokens.textMain, unfocusedTextColor = tokens.textMain),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
 
-                Row(modifier = Modifier.clip(RoundedCornerShape(tokens.radiusSm)).background(tokens.glassBg).border(1.dp, tokens.border, RoundedCornerShape(tokens.radiusSm)).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (settings.aiEnabled) {
-                        IconButton(onClick = { showAiDialog = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Rounded.AutoAwesome, "Local AI", tint = tokens.accent, modifier = Modifier.size(19.dp))
+                if (currentTab == MainNavTab.FILES) {
+                    LazyRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        items(tabs, key = { it.id }) { tab ->
+                            val act = tab.id == activeTabId
+                            Row(
+                                modifier = Modifier.clip(CircleShape).background(if (act) tokens.accent.copy(alpha = 0.24f) else tokens.glassBg).border(1.dp, if (act) tokens.accent else tokens.border, CircleShape).clickable { activeTabId = tab.id; category = FileCategory.ALL }.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(if (tab.archivePath != null) Icons.Rounded.FolderZip else Icons.Rounded.Folder, null, tint = if (act) tokens.accent else tokens.textMuted, modifier = Modifier.size(14.dp))
+                                Text(tab.title, color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (tabs.size > 1) Icon(Icons.Rounded.Close, "Close", tint = tokens.textMuted, modifier = Modifier.size(14.dp).clickable { tabs = tabs.filterNot { it.id == tab.id }; if (activeTabId == tab.id) activeTabId = tabs.first().id })
+                            }
                         }
-                    }
-                    IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Search, "Search", tint = tokens.textMain, modifier = Modifier.size(19.dp))
-                    }
-                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Settings, "Settings", tint = tokens.textMain, modifier = Modifier.size(19.dp))
-                    }
-                    Box {
-                        IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Rounded.MoreVert, "More", tint = tokens.textMain, modifier = Modifier.size(19.dp))
-                        }
-                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                            DropdownMenuItem(text = { Text(if (settings.gridView) "List View" else "Grid View") }, onClick = { updateSettings(settings.copy(gridView = !settings.gridView)); showMoreMenu = false })
-                            DropdownMenuItem(text = { Text("Sort: ${settings.sortField.label}") }, onClick = { updateSettings(settings.copy(sortField = SortField.entries[(settings.sortField.ordinal + 1) % SortField.entries.size])); showMoreMenu = false })
-                            DropdownMenuItem(text = { Text("New Folder") }, onClick = { createFolderDlg = true; showMoreMenu = false })
-                            DropdownMenuItem(text = { Text("New File / Code") }, onClick = { createFileDlg = true; showMoreMenu = false })
-                            DropdownMenuItem(text = { Text("New Tab") }, onClick = { val id = UUID.randomUUID().toString(); tabs = tabs + FolderTab(id, "Internal", initialRoot); activeTabId = id; showMoreMenu = false })
-                            DropdownMenuItem(text = { Text("Batch Rename") }, onClick = { showBatchRename = true; showMoreMenu = false })
+                        item {
+                            Row(modifier = Modifier.clip(CircleShape).background(tokens.glassBg).border(1.dp, tokens.border, CircleShape).clickable { val id = UUID.randomUUID().toString(); tabs = tabs + FolderTab(id, "Internal", initialRoot); activeTabId = id }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Add, "New tab", tint = tokens.textMain, modifier = Modifier.size(15.dp)); Text("Tab", color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
+
+                // Smooth 120 FPS Tab Content
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    AnimatedContent(
+                        targetState = currentTab,
+                        transitionSpec = { (fadeIn(tween(200)) + scaleIn(initialScale = 0.98f, animationSpec = spring(dampingRatio = 0.86f))) togetherWith fadeOut(tween(130)) },
+                        label = "tabSwitch"
+                    ) { tab ->
+                        when (tab) {
+                            MainNavTab.FILES -> FilesView(
+                                tokens = tokens, settings = settings, activeTab = activeTab, initialRoot = initialRoot, category = category,
+                                storageStats = storageStats, entries = entries, archiveEntries = archiveEntries, selectedPaths = selectedPaths,
+                                onCategory = { category = it }, onOpenStorage = { currentTab = MainNavTab.STORAGE },
+                                onNavigateUp = { File(activeTab.dirPath).parentFile?.let { openDir(it.absolutePath) } },
+                                onExitArchive = { updateActiveTab { it.copy(archivePath = null, title = File(it.dirPath).name.ifEmpty { "Internal" }) } },
+                                onTestArchive = { activeTab.archivePath?.let { p -> scope.launch { toast(archiveEngine.testIntegrity(File(p)).getOrElse { "Error: ${it.message}" }) } } },
+                                onExtractArchive = { activeTab.archivePath?.let { extractArchive(File(it)) } },
+                                onTap = { entry ->
+                                    if (selectedPaths.isNotEmpty()) selectedPaths = if (selectedPaths.contains(entry.path)) selectedPaths - entry.path else selectedPaths + entry.path
+                                    else openFile(entry)
+                                },
+                                onLongPress = { contextTarget = it },
+                                onToggleSelect = { path -> selectedPaths = if (selectedPaths.contains(path)) selectedPaths - path else selectedPaths + path }
+                            )
+                            MainNavTab.STORAGE -> StorageView(
+                                tokens = tokens, stats = storageStats, dupGroups = dupGroups,
+                                onOpenCategoryWindow = { cat -> storageDetailCategory = cat },
+                                onOpenFile = ::openFile,
+                                onCleanCache = { scope.launch(Dispatchers.IO) { val b = fileEngine.folderSize(context.cacheDir); context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }; withContext(Dispatchers.Main) { toast("Cleaned ${FormatUtils.formatBytes(b)} cache"); reload() } } },
+                                onCleanDuplicates = { scope.launch { val extras = dupGroups.flatMap { it.files.drop(1) }; fileEngine.moveToTrash(extras); notifyMediaScan(*extras.map { it.absolutePath }.toTypedArray()); toast("Moved ${extras.size} duplicate(s) to Trash"); reload() } },
+                                onTrashLarge = { entry -> scope.launch { fileEngine.moveToTrash(listOf(entry.file)); notifyMediaScan(entry.path); toast("Moved to Trash"); reload() } }
+                            )
+                            MainNavTab.MEDIA -> MediaHubScreen(
+                                section = mediaSection,
+                                onSectionChange = { mediaSection = it },
+                                audioTracks = audioTracks,
+                                videos = deviceVideos,
+                                documents = deviceDocs,
+                                likedSongs = likedSongs,
+                                playlists = playlists,
+                                settings = settings,
+                                tokens = tokens,
+                                currentPlayingPath = audioController.currentFile?.absolutePath,
+                                onPlayAudio = ::startMusic,
+                                onToggleLike = ::toggleLike,
+                                onSavePlaylists = { list -> playlists = list; store.savePlaylists(list) },
+                                onPlayVideo = ::startVideo,
+                                onOpenDocument = ::openDocumentFile,
+                                onFileAction = { f -> contextTarget = fileEngine.toEntry(f, store.getFavorites(), store.getTags()) },
+                                onToast = ::toast
+                            )
+                            MainNavTab.TRASH -> TrashView(
+                                tokens = tokens, items = trashList, iconPack = settings.iconPack, folderTint = settings.folderTint,
+                                onRestore = { entry -> scope.launch { fileEngine.restoreFromTrash(listOf(entry)); notifyMediaScan(entry.originalPath); toast("Restored ${entry.originalName}"); reload() } },
+                                onRestoreAll = { scope.launch { val n = fileEngine.restoreFromTrash(trashList); notifyMediaScan(*trashList.map { it.originalPath }.toTypedArray()); toast("Restored $n item(s)"); reload() } },
+                                onEmpty = { scope.launch { fileEngine.deleteTrashPermanently(trashList); toast("Trash emptied"); reload() } }
+                            )
+                        }
+                    }
+
+                    // YouTube-style Draggable In-App Mini Video Player (when minimized with Back!)
+                    if (videoController.currentFile != null && !videoController.isExpanded) {
+                        FloatingMiniVideoPlayer(
+                            controller = videoController,
+                            tokens = tokens,
+                            onExpand = { videoController.expand() },
+                            onEnterPip = onEnterPip,
+                            onClose = { videoController.stopAndClose() },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp)
+                        )
+                    }
+
+                    // FAB
+                    if (currentTab == MainNavTab.FILES && selectedPaths.isEmpty() && clipboard == null && (videoController.currentFile == null || videoController.isExpanded)) {
+                        Column(modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.animation.AnimatedVisibility(visible = showFabMenu) {
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FabChoice("New Folder", Icons.Rounded.CreateNewFolder, tokens.accent, tokens) { showFabMenu = false; createFolderDlg = true }
+                                    FabChoice("New File / Code", Icons.AutoMirrored.Rounded.NoteAdd, tokens.textMain, tokens) { showFabMenu = false; createFileDlg = true }
+                                    FabChoice("Create Archive", Icons.Rounded.FolderZip, tokens.warn, tokens) { showFabMenu = false; showCompress = true }
+                                    FabChoice("Batch Rename", Icons.Rounded.DriveFileRenameOutline, tokens.ok, tokens) { showFabMenu = false; showBatchRename = true }
+                                }
+                            }
+                            FloatingActionButton(onClick = { showFabMenu = !showFabMenu }, containerColor = tokens.accent, contentColor = tokens.onAccent, shape = RoundedCornerShape(18.dp)) {
+                                Icon(if (showFabMenu) Icons.Rounded.Close else Icons.Rounded.Add, "Add")
+                            }
+                        }
+                    }
+
+                    // Selection Bar
+                    if (currentTab == MainNavTab.FILES && selectedPaths.isNotEmpty()) {
+                        GlassCard(tokens = tokens, popup = true, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                IconButton(onClick = { selectedPaths = emptySet() }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Close, "Clear", tint = tokens.textMain) }
+                                Text("${selectedPaths.size}", color = tokens.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, modifier = Modifier.padding(end = 6.dp))
+                                ActionBarChip("Copy", Icons.Rounded.ContentCopy, tokens.textMain) { clipboard = ClipboardState(false, selectedPaths.toList()); selectedPaths = emptySet(); toast("Copied") }
+                                ActionBarChip("Cut", Icons.Rounded.ContentCut, tokens.textMain) { clipboard = ClipboardState(true, selectedPaths.toList()); selectedPaths = emptySet(); toast("Cut") }
+                                ActionBarChip("Zip", Icons.Rounded.FolderZip, tokens.warn) { showCompress = true }
+                                ActionBarChip("Rename", Icons.Rounded.DriveFileRenameOutline, tokens.ok) { showBatchRename = true }
+                                ActionBarChip("Tag", Icons.Rounded.Label, tokens.textMain) { showTagFor = selectedPaths.toList() }
+                                ActionBarChip("Delete", Icons.Rounded.DeleteOutline, tokens.danger) { scope.launch { val list = selectedPaths.toList(); fileEngine.moveToTrash(list.map { File(it) }); notifyMediaScan(*list.toTypedArray()); selectedPaths = emptySet(); toast("Moved to Trash"); reload() } }
+                            }
+                        }
+                    }
+
+                    // Clipboard Bar
+                    val clip = clipboard
+                    if (currentTab == MainNavTab.FILES && clip != null && selectedPaths.isEmpty()) {
+                        GlassCard(tokens = tokens, popup = true, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
+                            Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(if (clip.isCut) Icons.Rounded.ContentCut else Icons.Rounded.ContentCopy, null, tint = tokens.accent, modifier = Modifier.size(18.dp))
+                                Text("${clip.paths.size} item(s)", color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                TextButton(onClick = { clipboard = null }) { Text("Cancel", color = tokens.textMuted) }
+                                AccentPillButton(tokens = tokens, onClick = { scope.launch { val n = fileEngine.copyOrMove(clip.paths, activeTab.dirPath, clip.isCut); clipboard = null; toast("${if (clip.isCut) "Moved" else "Copied"} $n item(s)"); reload() } }) {
+                                    Icon(Icons.Rounded.ContentPaste, null, tint = tokens.onAccent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)); Text("Paste", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    // Toast
+                    androidx.compose.animation.AnimatedVisibility(visible = snackMessage != null, enter = fadeIn() + slideInVertically(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
+                        GlassCard(tokens = tokens, popup = true, radius = 999.dp) {
+                            Text(snackMessage ?: "", color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                        }
+                    }
+                }
+
+                // Music Floating Mini-Player
+                audioController.currentFile?.let { curTrack ->
+                    AnimatedVisibility(visible = true, enter = slideInVertically { it } + fadeIn()) {
+                        FloatingMiniPlayer(
+                            controller = audioController,
+                            tokens = tokens,
+                            isLiked = likedSongs.contains(curTrack.absolutePath),
+                            onToggleLike = ::toggleLike,
+                            onExpand = { activeViewer = ActiveViewer.Music(curTrack, audioController.queue) },
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // Bottom Navigation supporting FLOATING_PILL, DOCKED, and COMPACT styles!
+                val navStyle = settings.navBarStyle
+                val navContent: @Composable () -> Unit = {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = if (navStyle == NavBarStyle.COMPACT) 4.dp else 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
+                        MainNavTab.entries.forEach { tab ->
+                            val act = currentTab == tab
+                            val ico = when (tab) {
+                                MainNavTab.FILES -> Icons.Rounded.Folder
+                                MainNavTab.STORAGE -> Icons.Rounded.PieChart
+                                MainNavTab.MEDIA -> Icons.Rounded.PlayCircle
+                                MainNavTab.TRASH -> Icons.Rounded.DeleteOutline
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (act) tokens.accent.copy(alpha = 0.22f) else Color.Transparent)
+                                    .border(if (act) 1.dp else 0.dp, if (act) tokens.accent.copy(alpha = 0.5f) else Color.Transparent, RoundedCornerShape(16.dp))
+                                    .clickable { currentTab = tab; selectedPaths = emptySet() }
+                                    .padding(vertical = if (navStyle == NavBarStyle.COMPACT) 6.dp else 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(ico, tab.label, tint = if (act) tokens.accent else tokens.textMuted, modifier = Modifier.size(if (navStyle == NavBarStyle.COMPACT) 19.dp else 20.dp))
+                                if (navStyle != NavBarStyle.COMPACT) {
+                                    Text(tab.label, color = if (act) tokens.textMain else tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (navStyle == NavBarStyle.DOCKED) {
+                    Surface(color = tokens.glassPopup, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), border = BorderStroke(1.dp, tokens.border), modifier = Modifier.fillMaxWidth()) { navContent() }
+                } else {
+                    GlassCard(tokens = tokens, popup = true, radius = if (navStyle == NavBarStyle.COMPACT) 20.dp else 24.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = if (navStyle == NavBarStyle.COMPACT) 32.dp else 14.dp, vertical = 7.dp)) { navContent() }
+                }
             }
 
-            AnimatedVisibility(visible = searchOpen) {
-                GlassCard(tokens = tokens, popup = true, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it; if (currentTab != MainNavTab.FILES) currentTab = MainNavTab.FILES },
-                        placeholder = { Text("Search files, videos, music, PDFs, .zip, .rar...", color = tokens.textMuted, fontSize = 12.sp) },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = tokens.accent) },
-                        trailingIcon = { IconButton(onClick = { searchQuery = ""; searchOpen = false }) { Icon(Icons.Rounded.Close, null, tint = tokens.textMuted) } },
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = tokens.textMain, unfocusedTextColor = tokens.textMain),
-                        modifier = Modifier.fillMaxWidth()
+            // Separate Storage Detail Window
+            storageDetailCategory?.let { cat ->
+                StorageDetailWindow(
+                    category = cat, items = storageDetailItems, isLoading = storageDetailLoading,
+                    settings = settings, tokens = tokens, onOpenFile = ::openFile,
+                    onAction = { entry -> contextTarget = entry }, onClose = { storageDetailCategory = null }
+                )
+            }
+        }
+
+        // Smooth Animated Full-Screen Viewers (Music / Docs / Code / Images)
+        AnimatedContent(
+            targetState = activeViewer,
+            transitionSpec = {
+                (slideInVertically(tween(280)) { it / 4 } + scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.84f)) + fadeIn(tween(220))) togetherWith
+                    (slideOutVertically(tween(210)) { it / 5 } + fadeOut(tween(170)))
+            },
+            label = "viewerTransition"
+        ) { v ->
+            when (v) {
+                is ActiveViewer.Music -> {
+                    val curPath = audioController.currentFile?.absolutePath ?: v.file.absolutePath
+                    MusicPlayerScreen(
+                        controller = audioController, tokens = tokens, isLiked = likedSongs.contains(curPath),
+                        onToggleLike = ::toggleLike, onAddToPlaylist = { f -> playerPlaylistTarget = f }, onMinimize = { activeViewer = null }
                     )
                 }
-            }
-
-            // Always-Visible Folder Tabs Strip
-            if (currentTab == MainNavTab.FILES) {
-                LazyRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    items(tabs, key = { it.id }) { tab ->
-                        val act = tab.id == activeTabId
-                        Row(
-                            modifier = Modifier.clip(CircleShape).background(if (act) tokens.accent.copy(alpha = 0.24f) else tokens.glassBg).border(1.dp, if (act) tokens.accent else tokens.border, CircleShape).clickable { activeTabId = tab.id; category = FileCategory.ALL }.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(if (tab.archivePath != null) Icons.Rounded.FolderZip else Icons.Rounded.Folder, null, tint = if (act) tokens.accent else tokens.textMuted, modifier = Modifier.size(14.dp))
-                            Text(tab.title, color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            if (tabs.size > 1) Icon(Icons.Rounded.Close, "Close", tint = tokens.textMuted, modifier = Modifier.size(14.dp).clickable { tabs = tabs.filterNot { it.id == tab.id }; if (activeTabId == tab.id) activeTabId = tabs.first().id })
+                is ActiveViewer.Document -> DocumentViewerScreen(v.file, tokens, onOpenInEditor = { f -> activeViewer = ActiveViewer.Code(f) }) { activeViewer = null }
+                is ActiveViewer.Code -> CodeEditorScreen(v.file, tokens, onSaved = { msg -> toast(msg); reload() }) { activeViewer = null }
+                is ActiveViewer.Images -> ImageViewerScreen(
+                    v.file, v.playlist, tokens,
+                    onSetWallpaper = { imgFile ->
+                        scope.launch(Dispatchers.IO) {
+                            val dst = File(context.filesDir, "custom_wallpaper.jpg")
+                            runCatching { imgFile.copyTo(dst, overwrite = true) }
+                            withContext(Dispatchers.Main) { updateSettings(settings.copy(wallpaperId = "custom", customWallpaperPath = dst.absolutePath)); toast("Wallpaper updated!") }
                         }
-                    }
-                    item {
-                        Row(modifier = Modifier.clip(CircleShape).background(tokens.glassBg).border(1.dp, tokens.border, CircleShape).clickable { val id = UUID.randomUUID().toString(); tabs = tabs + FolderTab(id, "Internal", initialRoot); activeTabId = id }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Add, "New tab", tint = tokens.textMain, modifier = Modifier.size(15.dp)); Text("Tab", color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
-            // Smooth 120 FPS Animated Tab Content
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = { (fadeIn(tween(180)) + scaleIn(initialScale = 0.985f, animationSpec = spring(dampingRatio = 0.85f))) togetherWith fadeOut(tween(120)) },
-                    label = "tabSwitch"
-                ) { tab ->
-                    when (tab) {
-                        MainNavTab.FILES -> FilesView(
-                            tokens = tokens, settings = settings, activeTab = activeTab, initialRoot = initialRoot, category = category,
-                            storageStats = storageStats, entries = entries, archiveEntries = archiveEntries, selectedPaths = selectedPaths,
-                            onCategory = { category = it }, onOpenStorage = { currentTab = MainNavTab.STORAGE },
-                            onNavigateUp = { File(activeTab.dirPath).parentFile?.let { openDir(it.absolutePath) } },
-                            onExitArchive = { updateActiveTab { it.copy(archivePath = null, title = File(it.dirPath).name.ifEmpty { "Internal" }) } },
-                            onTestArchive = { activeTab.archivePath?.let { p -> scope.launch { toast(archiveEngine.testIntegrity(File(p)).getOrElse { "Error: ${it.message}" }) } } },
-                            onExtractArchive = { activeTab.archivePath?.let { extractArchive(File(it)) } },
-                            onTap = { entry ->
-                                if (selectedPaths.isNotEmpty()) selectedPaths = if (selectedPaths.contains(entry.path)) selectedPaths - entry.path else selectedPaths + entry.path
-                                else openFile(entry)
-                            },
-                            onLongPress = { contextTarget = it },
-                            onToggleSelect = { path -> selectedPaths = if (selectedPaths.contains(path)) selectedPaths - path else selectedPaths + path }
-                        )
-                        MainNavTab.STORAGE -> StorageView(
-                            tokens = tokens, stats = storageStats, dupGroups = dupGroups,
-                            onOpenCategoryWindow = { cat -> storageDetailCategory = cat },
-                            onOpenFile = ::openFile,
-                            onCleanCache = { scope.launch(Dispatchers.IO) { val b = fileEngine.folderSize(context.cacheDir); context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }; withContext(Dispatchers.Main) { toast("Cleaned ${FormatUtils.formatBytes(b)} cache"); reload() } } },
-                            onCleanDuplicates = { scope.launch { val extras = dupGroups.flatMap { it.files.drop(1) }; fileEngine.moveToTrash(extras); notifyMediaScan(*extras.map { it.absolutePath }.toTypedArray()); toast("Moved ${extras.size} duplicate(s) to Trash"); reload() } },
-                            onTrashLarge = { entry -> scope.launch { fileEngine.moveToTrash(listOf(entry.file)); notifyMediaScan(entry.path); toast("Moved to Trash"); reload() } }
-                        )
-                        MainNavTab.MEDIA -> MediaHubScreen(
-                            section = mediaSection,
-                            onSectionChange = { mediaSection = it },
-                            audioTracks = audioTracks,
-                            videos = deviceVideos,
-                            documents = deviceDocs,
-                            likedSongs = likedSongs,
-                            playlists = playlists,
-                            settings = settings,
-                            tokens = tokens,
-                            currentPlayingPath = audioController.currentFile?.absolutePath,
-                            onPlayAudio = { file, list ->
-                                ensureNotificationPermission()
-                                audioController.playTrack(file, list)
-                                activeViewer = ActiveViewer.Music(file, list)
-                            },
-                            onToggleLike = ::toggleLike,
-                            onSavePlaylists = { list ->
-                                playlists = list
-                                store.savePlaylists(list)
-                            },
-                            onPlayVideo = { file, list ->
-                                audioController.player.pause()
-                                activeViewer = ActiveViewer.Video(file, list)
-                            },
-                            onOpenDocument = ::openDocumentFile,
-                            onFileAction = { f ->
-                                contextTarget = fileEngine.toEntry(f, store.getFavorites(), store.getTags())
-                            },
-                            onToast = ::toast
-                        )
-                        MainNavTab.TRASH -> TrashView(
-                            tokens = tokens, items = trashList, iconPack = settings.iconPack, folderTint = settings.folderTint,
-                            onRestore = { entry -> scope.launch { fileEngine.restoreFromTrash(listOf(entry)); notifyMediaScan(entry.originalPath); toast("Restored ${entry.originalName}"); reload() } },
-                            onRestoreAll = { scope.launch { val n = fileEngine.restoreFromTrash(trashList); notifyMediaScan(*trashList.map { it.originalPath }.toTypedArray()); toast("Restored $n item(s)"); reload() } },
-                            onEmpty = { scope.launch { fileEngine.deleteTrashPermanently(trashList); toast("Trash emptied"); reload() } }
-                        )
-                    }
-                }
-
-                // FAB
-                if (currentTab == MainNavTab.FILES && selectedPaths.isEmpty() && clipboard == null) {
-                    Column(modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.animation.AnimatedVisibility(visible = showFabMenu) {
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FabChoice("New Folder", Icons.Rounded.CreateNewFolder, tokens.accent, tokens) { showFabMenu = false; createFolderDlg = true }
-                                FabChoice("New File / Code", Icons.AutoMirrored.Rounded.NoteAdd, tokens.textMain, tokens) { showFabMenu = false; createFileDlg = true }
-                                FabChoice("Create Archive", Icons.Rounded.FolderZip, tokens.warn, tokens) { showFabMenu = false; showCompress = true }
-                                FabChoice("Batch Rename", Icons.Rounded.DriveFileRenameOutline, tokens.ok, tokens) { showFabMenu = false; showBatchRename = true }
-                            }
-                        }
-                        FloatingActionButton(onClick = { showFabMenu = !showFabMenu }, containerColor = tokens.accent, contentColor = tokens.onAccent, shape = RoundedCornerShape(18.dp)) {
-                            Icon(if (showFabMenu) Icons.Rounded.Close else Icons.Rounded.Add, "Add")
-                        }
-                    }
-                }
-
-                // Selection Bar
-                if (currentTab == MainNavTab.FILES && selectedPaths.isNotEmpty()) {
-                    GlassCard(tokens = tokens, popup = true, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            IconButton(onClick = { selectedPaths = emptySet() }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Close, "Clear", tint = tokens.textMain) }
-                            Text("${selectedPaths.size}", color = tokens.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, modifier = Modifier.padding(end = 6.dp))
-                            ActionBarChip("Copy", Icons.Rounded.ContentCopy, tokens.textMain) { clipboard = ClipboardState(false, selectedPaths.toList()); selectedPaths = emptySet(); toast("Copied") }
-                            ActionBarChip("Cut", Icons.Rounded.ContentCut, tokens.textMain) { clipboard = ClipboardState(true, selectedPaths.toList()); selectedPaths = emptySet(); toast("Cut") }
-                            ActionBarChip("Zip", Icons.Rounded.FolderZip, tokens.warn) { showCompress = true }
-                            ActionBarChip("Rename", Icons.Rounded.DriveFileRenameOutline, tokens.ok) { showBatchRename = true }
-                            ActionBarChip("Tag", Icons.Rounded.Label, tokens.textMain) { showTagFor = selectedPaths.toList() }
-                            ActionBarChip("Delete", Icons.Rounded.DeleteOutline, tokens.danger) { scope.launch { val list = selectedPaths.toList(); fileEngine.moveToTrash(list.map { File(it) }); notifyMediaScan(*list.toTypedArray()); selectedPaths = emptySet(); toast("Moved to Trash"); reload() } }
-                        }
-                    }
-                }
-
-                // Clipboard Bar
-                val clip = clipboard
-                if (currentTab == MainNavTab.FILES && clip != null && selectedPaths.isEmpty()) {
-                    GlassCard(tokens = tokens, popup = true, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
-                        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(if (clip.isCut) Icons.Rounded.ContentCut else Icons.Rounded.ContentCopy, null, tint = tokens.accent, modifier = Modifier.size(18.dp))
-                            Text("${clip.paths.size} item(s)", color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            TextButton(onClick = { clipboard = null }) { Text("Cancel", color = tokens.textMuted) }
-                            AccentPillButton(tokens = tokens, onClick = { scope.launch { val n = fileEngine.copyOrMove(clip.paths, activeTab.dirPath, clip.isCut); clipboard = null; toast("${if (clip.isCut) "Moved" else "Copied"} $n item(s)"); reload() } }) {
-                                Icon(Icons.Rounded.ContentPaste, null, tint = tokens.onAccent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)); Text("Paste", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-
-                // Toast
-                androidx.compose.animation.AnimatedVisibility(visible = snackMessage != null, enter = fadeIn() + slideInVertically(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
-                    GlassCard(tokens = tokens, popup = true, radius = 999.dp) {
-                        Text(snackMessage ?: "", color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
-                    }
-                }
-            }
-
-            // Upgraded Floating Glass Mini-Player Bar
-            audioController.currentFile?.let { curTrack ->
-                FloatingMiniPlayer(
-                    controller = audioController,
-                    tokens = tokens,
-                    isLiked = likedSongs.contains(curTrack.absolutePath),
-                    onToggleLike = ::toggleLike,
-                    onExpand = { activeViewer = ActiveViewer.Music(curTrack, audioController.queue) },
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                    },
+                    onDelete = { imgFile -> scope.launch { fileEngine.moveToTrash(listOf(imgFile)); notifyMediaScan(imgFile.absolutePath); toast("Moved to Trash"); reload() } },
+                    onClose = { activeViewer = null }
                 )
-            }
-
-            // Bottom Navigation (Files · Storage · Media · Trash) respecting NavBarStyle!
-            val isDocked = settings.navBarStyle == NavBarStyle.DOCKED
-            val navContent: @Composable () -> Unit = {
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = if (isDocked) 8.dp else 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-                    MainNavTab.entries.forEach { tab ->
-                        val act = currentTab == tab
-                        val ico = when (tab) {
-                            MainNavTab.FILES -> Icons.Rounded.Folder
-                            MainNavTab.STORAGE -> Icons.Rounded.PieChart
-                            MainNavTab.MEDIA -> Icons.Rounded.PlayCircle
-                            MainNavTab.TRASH -> Icons.Rounded.DeleteOutline
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(if (act) tokens.accent.copy(alpha = 0.22f) else Color.Transparent)
-                                .border(if (act) 1.dp else 0.dp, if (act) tokens.accent.copy(alpha = 0.5f) else Color.Transparent, RoundedCornerShape(18.dp))
-                                .clickable { currentTab = tab; selectedPaths = emptySet() }
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(ico, tab.label, tint = if (act) tokens.accent else tokens.textMuted, modifier = Modifier.size(20.dp))
-                            Text(tab.label, color = if (act) tokens.textMain else tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-            if (isDocked) {
-                Surface(
-                    color = tokens.glassPopup,
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                    border = BorderStroke(1.dp, tokens.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) { navContent() }
-            } else {
-                GlassCard(
-                    tokens = tokens,
-                    popup = true,
-                    radius = 24.dp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
-                ) { navContent() }
+                else -> Unit
             }
         }
 
-        // ---- SEPARATE DEDICATED STORAGE DETAIL WINDOW (Largest -> Smallest) ----
-        storageDetailCategory?.let { cat ->
-            StorageDetailWindow(
-                category = cat,
-                items = storageDetailItems,
-                isLoading = storageDetailLoading,
-                settings = settings,
-                tokens = tokens,
-                onOpenFile = ::openFile,
-                onAction = { entry -> contextTarget = entry },
-                onClose = { storageDetailCategory = null }
-            )
-        }
-
-        // ---- FULL-SCREEN INBUILT VIEWERS & PLAYERS ----
-        when (val v = activeViewer) {
-            is ActiveViewer.Video -> VideoPlayerScreen(
-                initialFile = v.file,
-                playlist = v.playlist,
+        // SINGLE STABLE SLOT for VideoPlayerScreen (Android PiP NEVER releases ExoPlayer or restarts from 0:00!)
+        AnimatedVisibility(
+            visible = videoFullscreenVisible,
+            enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.85f)),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f)
+        ) {
+            VideoPlayerScreen(
+                controller = videoController,
                 tokens = tokens,
                 isInPipMode = isInPipMode,
-                onPipStateChanged = onVideoPipState,
                 onEnterPip = onEnterPip,
-                onClose = { activeViewer = null }
+                onMinimize = { videoController.minimizeToInAppPip() },
+                onClose = { videoController.stopAndClose() }
             )
-            is ActiveViewer.Music -> {
-                val curPath = audioController.currentFile?.absolutePath ?: v.file.absolutePath
-                MusicPlayerScreen(
-                    controller = audioController,
-                    tokens = tokens,
-                    isLiked = likedSongs.contains(curPath),
-                    onToggleLike = ::toggleLike,
-                    onAddToPlaylist = { f -> playerPlaylistTarget = f },
-                    onMinimize = { activeViewer = null }
-                )
-            }
-            is ActiveViewer.Document -> DocumentViewerScreen(v.file, tokens, onOpenInEditor = { f -> activeViewer = ActiveViewer.Code(f) }) { activeViewer = null }
-            is ActiveViewer.Code -> CodeEditorScreen(v.file, tokens, onSaved = { msg -> toast(msg); reload() }) { activeViewer = null }
-            is ActiveViewer.Images -> ImageViewerScreen(
-                v.file, v.playlist, tokens,
-                onSetWallpaper = { imgFile ->
-                    scope.launch(Dispatchers.IO) {
-                        val dst = File(context.filesDir, "custom_wallpaper.jpg")
-                        runCatching { imgFile.copyTo(dst, overwrite = true) }
-                        withContext(Dispatchers.Main) { updateSettings(settings.copy(wallpaperId = "custom", customWallpaperPath = dst.absolutePath)); toast("Wallpaper updated!") }
-                    }
-                },
-                onDelete = { imgFile -> scope.launch { fileEngine.moveToTrash(listOf(imgFile)); notifyMediaScan(imgFile.absolutePath); toast("Moved to Trash"); reload() } },
-                onClose = { activeViewer = null }
-            )
-            null -> Unit
         }
 
         // Playlist picker from inside Music Player
         playerPlaylistTarget?.let { trFile ->
             Dialog(onDismissRequest = { playerPlaylistTarget = null }) {
-                GlassCard(tokens = tokens, popup = true, radius = 24.dp) {
+                GlassCard(tokens = tokens, forceSolid = true, radius = 24.dp) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Add to Playlist", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
                         Text(trFile.nameWithoutExtension, color = tokens.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (playlists.isEmpty()) {
-                            Text("Create a playlist in Media → Audio → Playlists first.", color = tokens.textMuted, fontSize = 12.sp)
-                        } else {
-                            playlists.forEach { pl ->
-                                val has = pl.trackPaths.contains(trFile.absolutePath)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).clickable {
-                                        val nextTracks = if (has) pl.trackPaths - trFile.absolutePath else pl.trackPaths + trFile.absolutePath
-                                        val updated = playlists.map { if (it.id == pl.id) it.copy(trackPaths = nextTracks) else it }
-                                        playlists = updated
-                                        store.savePlaylists(updated)
-                                        toast(if (has) "Removed from ${pl.name}" else "Added to ${pl.name}")
-                                        playerPlaylistTarget = null
-                                    }.padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(pl.name, color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Icon(if (has) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline, null, tint = if (has) tokens.ok else tokens.accent)
-                                }
+                        if (playlists.isEmpty()) Text("Create a playlist in Media → Audio → Playlists first.", color = tokens.textMuted, fontSize = 12.sp)
+                        else playlists.forEach { pl ->
+                            val has = pl.trackPaths.contains(trFile.absolutePath)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).clickable {
+                                    val nextTracks = if (has) pl.trackPaths - trFile.absolutePath else pl.trackPaths + trFile.absolutePath
+                                    val updated = playlists.map { if (it.id == pl.id) it.copy(trackPaths = nextTracks) else it }
+                                    playlists = updated; store.savePlaylists(updated)
+                                    toast(if (has) "Removed from ${pl.name}" else "Added to ${pl.name}")
+                                    playerPlaylistTarget = null
+                                }.padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(pl.name, color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Icon(if (has) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline, null, tint = if (has) tokens.ok else tokens.accent)
                             }
                         }
                         TextButton(onClick = { playerPlaylistTarget = null }, modifier = Modifier.fillMaxWidth()) { Text("Close", color = tokens.textMuted) }
@@ -792,38 +790,52 @@ fun XArchivesRootScreen(
             }
         }
 
-        // ---- DIALOGS ----
+        // Settings Dialog (strictly SOLID!)
         if (showSettings) SettingsDialog(
-            settings = settings,
-            tokens = tokens,
-            onUpdate = updateSettings,
-            onPickWallpaper = { wallpaperPicker.launch("image/*") },
-            onRefreshRateChanged = onRefreshRateChanged,
-            onUpdateFound = { info -> updateInfoDlg = info },
-            onToast = ::toast,
-            onDismiss = { showSettings = false }
+            settings = settings, tokens = tokens, onUpdate = updateSettings,
+            onPickWallpaper = { wallpaperPicker.launch("image/*") }, onRefreshRateChanged = onRefreshRateChanged,
+            onUpdateFound = { info -> updateInfoDlg = info }, onToast = ::toast, onDismiss = { showSettings = false }
         )
 
+        // Smart Hindi / Hinglish / English AI Dialog (Offline Instant NLU + Optional Online Gemini!)
         if (showAiDialog) {
             Dialog(onDismissRequest = { showAiDialog = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                GlassCard(tokens = tokens, popup = true, radius = 28.dp, modifier = Modifier.fillMaxWidth(0.93f).fillMaxHeight(0.76f)) {
+                GlassCard(tokens = tokens, forceSolid = true, radius = 28.dp, modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.82f)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tokens.accent), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.AutoAwesome, null, tint = tokens.onAccent, modifier = Modifier.size(18.dp))
                             }
                             Column {
-                                Text("X-ARCHIVES Local AI", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-                                Text("100% Offline • 0 KB Uploaded", color = tokens.ok, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("X-ARCHIVES Smart AI", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                Text(
+                                    if (settings.onlineAiEnabled && store.getGeminiApiKey().isNotBlank()) "Online (Gemini) • Hindi / English"
+                                    else "Smart Offline NLU • Hindi / Hinglish / English",
+                                    color = if (settings.onlineAiEnabled) tokens.accent else tokens.ok, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                )
                             }
                         }
-                        IconButton(onClick = { showAiDialog = false }) { Icon(Icons.Rounded.Close, "Close", tint = tokens.textMain) }
+                        Row {
+                            IconButton(onClick = { showAiDialog = false; showSettings = true }) { Icon(Icons.Rounded.Tune, "AI Settings", tint = tokens.accent, modifier = Modifier.size(20.dp)) }
+                            IconButton(onClick = { showAiDialog = false }) { Icon(Icons.Rounded.Close, "Close", tint = tokens.textMain) }
+                        }
                     }
                     HorizontalDivider(color = tokens.borderSoft)
                     AiView(
-                        tokens = tokens, query = aiQuery, insight = aiInsight, dupCount = dupGroups.size, looseCount = looseCount,
+                        tokens = tokens, settings = settings, query = aiQuery, insight = aiInsight, busy = aiBusy,
+                        dupCount = dupGroups.size, looseCount = looseCount,
                         onQueryChange = { aiQuery = it },
-                        onRunQuery = { q -> scope.launch { aiInsight = aiEngine.answerQuery(q, File(initialRoot)) } },
+                        onRunQuery = { q ->
+                            scope.launch {
+                                aiBusy = true
+                                aiInsight = aiEngine.answerQuery(q, File(initialRoot), settings.onlineAiEnabled, store.getGeminiApiKey())
+                                aiBusy = false
+                            }
+                        },
+                        onOpenMatchedFile = { f ->
+                            showAiDialog = false
+                            openFile(fileEngine.toEntry(f, store.getFavorites(), store.getTags()))
+                        },
                         onOrganize = { scope.launch { val n = aiEngine.autoOrganizeRoot(File(initialRoot)); toast("Organized $n file(s)"); showAiDialog = false; reload() } },
                         onOpenStorage = { showAiDialog = false; currentTab = MainNavTab.STORAGE }
                     )
@@ -833,21 +845,16 @@ fun XArchivesRootScreen(
 
         updateInfoDlg?.let { info ->
             UpdateAvailableDialog(
-                info = info,
-                tokens = tokens,
+                info = info, tokens = tokens,
                 onDownload = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkDownloadUrl)))
-                    }.onFailure {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl))) }
-                            .onFailure { toast("Cannot open browser: ${it.message}") }
-                    }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkDownloadUrl))) }
+                        .onFailure {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl))) }
+                                .onFailure { toast("Cannot open browser: ${it.message}") }
+                        }
                     updateInfoDlg = null
                 },
-                onLater = {
-                    store.setDismissedUpdateTag(info.latestTag)
-                    updateInfoDlg = null
-                }
+                onLater = { store.setDismissedUpdateTag(info.latestTag); updateInfoDlg = null }
             )
         }
 
@@ -947,7 +954,7 @@ private fun FilesView(
                     }
                 }
             }
-            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(settings.itemGapDp.dp)) {
                 items(archiveEntries) { e ->
                     GlassCard(tokens = tokens, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -964,7 +971,7 @@ private fun FilesView(
         }
 
         val stats = storageStats
-        if (stats != null && activeTab.dirPath == initialRoot && category == FileCategory.ALL) {
+        if (settings.showStorageCard && stats != null && activeTab.dirPath == initialRoot && category == FileCategory.ALL) {
             val pct = (stats.usedBytes.toFloat() / stats.totalBytes.coerceAtLeast(1L)).coerceIn(0f, 1f)
             GlassCard(tokens = tokens, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = onOpenStorage)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1003,7 +1010,8 @@ private fun FilesView(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("No files found here", color = tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = 13.sp) }
         } else if (settings.gridView) {
             val gridIconSize = (settings.iconSizeDp * 1.15f).coerceIn(40f, 64f).dp
-            LazyVerticalGrid(columns = GridCells.Adaptive(112.dp), modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 100.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val cols = if (settings.gridColumns in 2..4) GridCells.Fixed(settings.gridColumns) else GridCells.Adaptive(112.dp)
+            LazyVerticalGrid(columns = cols, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 100.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(settings.itemGapDp.dp + 3.dp), verticalArrangement = Arrangement.spacedBy(settings.itemGapDp.dp + 3.dp)) {
                 items(entries, key = { it.path }) { entry ->
                     val sel = selectedPaths.contains(entry.path)
                     Column(
@@ -1017,7 +1025,7 @@ private fun FilesView(
                 }
             }
         } else {
-            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 100.dp, top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 100.dp, top = 2.dp), verticalArrangement = Arrangement.spacedBy(settings.itemGapDp.dp)) {
                 items(entries, key = { it.path }) { entry ->
                     val sel = selectedPaths.contains(entry.path)
                     Row(
@@ -1048,14 +1056,9 @@ private data class StorageSeg(val type: StorageCategoryType, val label: String, 
 
 @Composable
 private fun StorageView(
-    tokens: GlassTokens,
-    stats: StorageStats?,
-    dupGroups: List<DuplicateGroup>,
-    onOpenCategoryWindow: (StorageCategoryType) -> Unit,
-    onOpenFile: (FileEntry) -> Unit,
-    onCleanCache: () -> Unit,
-    onCleanDuplicates: () -> Unit,
-    onTrashLarge: (FileEntry) -> Unit
+    tokens: GlassTokens, stats: StorageStats?, dupGroups: List<DuplicateGroup>,
+    onOpenCategoryWindow: (StorageCategoryType) -> Unit, onOpenFile: (FileEntry) -> Unit,
+    onCleanCache: () -> Unit, onCleanDuplicates: () -> Unit, onTrashLarge: (FileEntry) -> Unit
 ) {
     if (stats == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = tokens.accent) }; return }
     val segs = listOf(
@@ -1095,21 +1098,15 @@ private fun StorageView(
                         Text("Free: ${FormatUtils.formatBytes(stats.freeBytes)}", color = tokens.ok, fontFamily = tokens.fontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text("App Cache: ${FormatUtils.formatBytes(stats.cacheBytes)}", color = tokens.textMuted, fontFamily = tokens.fontFamily, fontSize = 11.sp)
                         Spacer(Modifier.height(2.dp))
-                        AccentPillButton(tokens = tokens, onClick = onCleanCache, modifier = Modifier.fillMaxWidth()) {
-                            Text("Clean Cache", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
+                        AccentPillButton(tokens = tokens, onClick = onCleanCache, modifier = Modifier.fillMaxWidth()) { Text("Clean Cache", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                     }
                 }
             }
         }
-
-        // Quick Separate Window: ALL Files Sorted Largest -> Smallest!
         item {
             GlassCard(tokens = tokens, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().clickable { onOpenCategoryWindow(StorageCategoryType.ALL_LARGEST) }) {
                 Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(tokens.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Storage, null, tint = tokens.accent)
-                    }
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(tokens.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Storage, null, tint = tokens.accent) }
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Space Hogs (All Largest First)", color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                         Text("Open dedicated window sorted biggest → smallest", color = tokens.textMuted, fontSize = 11.sp)
@@ -1118,7 +1115,6 @@ private fun StorageView(
                 }
             }
         }
-
         item {
             GlassCard(tokens = tokens) {
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1130,9 +1126,7 @@ private fun StorageView(
                 }
             }
         }
-
         item { Text("Categories (Tap to open Largest First window)", color = tokens.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 4.dp)) }
-
         items(segs) { seg ->
             val pct = (seg.bytes.toFloat() / sum).coerceIn(0f, 1f)
             val pctLbl = if (seg.bytes > 0L && pct < 0.01f) "<1%" else "${(pct * 100).toInt()}%"
@@ -1148,13 +1142,10 @@ private fun StorageView(
                             Icon(Icons.Rounded.ChevronRight, null, tint = tokens.textMuted, modifier = Modifier.size(16.dp))
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-                        Box(Modifier.fillMaxWidth(if (seg.bytes > 0L) pct.coerceAtLeast(0.02f) else 0f).fillMaxHeight().clip(CircleShape).background(seg.color))
-                    }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) { Box(Modifier.fillMaxWidth(if (seg.bytes > 0L) pct.coerceAtLeast(0.02f) else 0f).fillMaxHeight().clip(CircleShape).background(seg.color)) }
                 }
             }
         }
-
         if (stats.largeFiles.isNotEmpty()) {
             item {
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1178,22 +1169,66 @@ private fun StorageView(
 }
 
 @Composable
-private fun AiView(tokens: GlassTokens, query: String, insight: AiInsight?, dupCount: Int, looseCount: Int, onQueryChange: (String) -> Unit, onRunQuery: (String) -> Unit, onOrganize: () -> Unit, onOpenStorage: () -> Unit) {
+private fun AiView(
+    tokens: GlassTokens,
+    settings: AppSettings,
+    query: String,
+    insight: AiInsight?,
+    busy: Boolean,
+    dupCount: Int,
+    looseCount: Int,
+    onQueryChange: (String) -> Unit,
+    onRunQuery: (String) -> Unit,
+    onOpenMatchedFile: (File) -> Unit,
+    onOrganize: () -> Unit,
+    onOpenStorage: () -> Unit
+) {
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = query, onValueChange = onQueryChange, placeholder = { Text("Ask: duplicates, APK risk, organize...", color = tokens.textMuted, fontSize = 12.sp) }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = tokens.textMain, unfocusedTextColor = tokens.textMain, focusedBorderColor = tokens.accent, unfocusedBorderColor = tokens.borderSoft), modifier = Modifier.weight(1f))
-            IconButton(onClick = { onRunQuery(query) }, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tokens.accent)) { Icon(Icons.AutoMirrored.Rounded.Send, "Ask", tint = tokens.onAccent) }
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Poochein: kal konsi file download ki thi?", color = tokens.textMuted, fontSize = 12.sp) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = tokens.textMain, unfocusedTextColor = tokens.textMain, focusedBorderColor = tokens.accent, unfocusedBorderColor = tokens.borderSoft),
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { onRunQuery(query) }, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tokens.accent)) {
+                if (busy) CircularProgressIndicator(color = tokens.onAccent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                else Icon(Icons.AutoMirrored.Rounded.Send, "Ask", tint = tokens.onAccent)
+            }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(listOf("Find duplicates", "APK risk", "Organize root", "Large files")) { chip ->
-                Box(Modifier.clip(CircleShape).background(tokens.glassSoft).clickable { onQueryChange(chip); onRunQuery(chip) }.padding(horizontal = 12.dp, vertical = 6.dp)) { Text(chip, color = tokens.textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            items(listOf("Kal download hui files", "Aaj ki videos", "Sabse badi files", "Find duplicates", "Organize root")) { chip ->
+                Box(Modifier.clip(CircleShape).background(tokens.glassSoft).clickable { onQueryChange(chip); onRunQuery(chip) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(chip, color = tokens.textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         insight?.let { ans ->
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(tokens.glassSoft).border(1.dp, tokens.accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(tokens.glassSoft).border(1.dp, tokens.accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(ans.title, color = tokens.accent, fontFamily = tokens.fontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                Text(ans.body, color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp)
-                if (ans.actionLabel != null) AccentPillButton(tokens = tokens, onClick = { if (ans.actionType == "organize") onOrganize() else onOpenStorage() }) { Text(ans.actionLabel, color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                Text(ans.body, color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, lineHeight = 18.sp)
+                if (ans.matchedFiles.isNotEmpty()) {
+                    HorizontalDivider(color = tokens.borderSoft)
+                    ans.matchedFiles.forEach { f ->
+                        val fe = FileEntry(f, f.name, f.absolutePath, f.isDirectory, f.length(), f.lastModified(), f.extension.lowercase())
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.06f)).clickable { onOpenMatchedFile(f) }.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ThumbnailOrIcon(fe, settings.iconPack, settings.folderTint, tokens.accent, settings.showThumbnails, 34.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(f.name, color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${FormatUtils.formatBytes(f.length())} • ${FormatUtils.timeAgo(f.lastModified())} • ${f.parentFile?.name ?: "/"}", color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Rounded.ChevronRight, null, tint = tokens.accent, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+                if (ans.actionLabel != null) AccentPillButton(tokens = tokens, onClick = { if (ans.actionType == "organize") onOrganize() else onOpenStorage() }) {
+                    Text(ans.actionLabel, color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

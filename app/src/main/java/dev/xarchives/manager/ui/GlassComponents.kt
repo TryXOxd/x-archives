@@ -36,7 +36,9 @@ data class GlassTokens(
     val onAccent: Color,
     val glassBg: Color,
     val glassPopup: Color,
+    val solidBg: Color,
     val glassSoft: Color,
+    val glassEffect: GlassEffect,
     val border: Color,
     val borderSoft: Color,
     val nameBg: Color,
@@ -59,18 +61,40 @@ fun buildGlassTokens(s: AppSettings): GlassTokens {
     val accent = Color(s.accentHex)
     val lum = 0.299f * accent.red + 0.587f * accent.green + 0.114f * accent.blue
     val onAccent = if (lum > 0.62f) Color(0xFF041217) else Color.White
+
+    // Custom Glass Tint Color (0x00000000 = neutral auto)
+    val hasCustomTint = (s.glassTintHex and 0x00FFFFFFL) != 0L && (s.glassTintHex ushr 24) != 0L
+    val baseGlassColor = when {
+        hasCustomTint -> Color(s.glassTintHex)
+        light -> Color.White
+        else -> Color(0xFF0E1320)
+    }
+
+    // Custom Solid Panel Color (always opaque 0.97f for Settings & SOLID style!)
+    val chosenSolid = Color(s.solidColorHex)
+    val chosenLum = 0.299f * chosenSolid.red + 0.587f * chosenSolid.green + 0.114f * chosenSolid.blue
+    val solidBg = when {
+        light && chosenLum < 0.45f -> Color(0xFFF6F8FC)
+        !light && chosenLum > 0.65f -> Color(0xFF101522)
+        else -> chosenSolid.copy(alpha = 0.98f)
+    }
+
     val a = when (s.glassStyle) {
         GlassStyle.ULTRA -> if (light) (s.glassAlpha * 0.85f).coerceIn(0.20f, 0.54f) else (s.glassAlpha * 0.58f).coerceIn(0.10f, 0.42f)
         GlassStyle.FROSTED -> if (light) (s.glassAlpha + 0.22f).coerceIn(0.40f, 0.82f) else s.glassAlpha.coerceIn(0.16f, 0.72f)
-        GlassStyle.SOLID -> 0.96f
+        GlassStyle.SOLID -> 0.97f
     }
-    val glassBg = if (light) Color.White.copy(alpha = a) else Color(0xFF0E1320).copy(alpha = a)
+    val glassBg = if (s.glassStyle == GlassStyle.SOLID) solidBg else baseGlassColor.copy(alpha = a)
     val popupA = if (s.glassStyle == GlassStyle.SOLID) 0.98f else (a + 0.34f).coerceAtMost(0.92f)
-    val glassPopup = if (light) Color(0xFFF9FBFF).copy(alpha = popupA) else Color(0xFF0E1322).copy(alpha = popupA)
-    val glassSoft = if (light) Color.White.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.065f)
-    val border = if (light) Color.White.copy(alpha = (s.borderGlowAlpha + 0.55f).coerceIn(0.2f, 0.95f))
-        else Color.White.copy(alpha = s.borderGlowAlpha.coerceIn(0.05f, 0.65f))
-    val borderSoft = if (light) Color(0xFF0F172A).copy(alpha = 0.11f) else Color.White.copy(alpha = (s.borderGlowAlpha * 0.55f).coerceIn(0.04f, 0.40f))
+    val glassPopup = if (s.glassStyle == GlassStyle.SOLID) solidBg else baseGlassColor.copy(alpha = popupA)
+    val glassSoft = if (light) Color(0xFF0F172A).copy(alpha = 0.06f) else Color.White.copy(alpha = 0.075f)
+    val border = when (s.glassEffect) {
+        GlassEffect.NEBULA -> accent.copy(alpha = (s.borderGlowAlpha + 0.35f).coerceIn(0.30f, 0.92f))
+        GlassEffect.MIRROR -> Color.White.copy(alpha = (s.borderGlowAlpha + 0.32f).coerceIn(0.30f, 0.90f))
+        else -> if (light) Color.White.copy(alpha = (s.borderGlowAlpha + 0.55f).coerceIn(0.2f, 0.95f))
+            else Color.White.copy(alpha = s.borderGlowAlpha.coerceIn(0.05f, 0.65f))
+    }
+    val borderSoft = if (light) Color(0xFF0F172A).copy(alpha = 0.11f) else Color.White.copy(alpha = (s.borderGlowAlpha * 0.55f).coerceIn(0.05f, 0.42f))
     val (nameBg, nameBorder) = when (s.nameStyle) {
         NamePillStyle.PILL -> if (light) Color.White.copy(alpha = (s.namePillAlpha + 0.46f).coerceIn(0.25f, 0.92f)) to Color.White.copy(alpha = 0.92f)
             else Color.White.copy(alpha = s.namePillAlpha.coerceIn(0.05f, 0.45f)) to Color.White.copy(alpha = (s.namePillAlpha + 0.08f).coerceIn(0.10f, 0.55f))
@@ -89,7 +113,9 @@ fun buildGlassTokens(s: AppSettings): GlassTokens {
         onAccent = onAccent,
         glassBg = glassBg,
         glassPopup = glassPopup,
+        solidBg = solidBg,
         glassSoft = glassSoft,
+        glassEffect = s.glassEffect,
         border = border,
         borderSoft = borderSoft,
         nameBg = nameBg,
@@ -110,18 +136,55 @@ fun GlassCard(
     tokens: GlassTokens,
     modifier: Modifier = Modifier,
     popup: Boolean = false,
+    forceSolid: Boolean = false,
     radius: Dp = tokens.radius,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(radius)
+    val bgColor = when {
+        forceSolid -> tokens.solidBg
+        popup -> tokens.glassPopup
+        else -> tokens.glassBg
+    }
+    val borderStroke = when {
+        forceSolid -> BorderStroke(1.dp, if (tokens.isLight) Color(0xFF0F172A).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.16f))
+        tokens.glassEffect == GlassEffect.MIRROR -> BorderStroke(
+            1.2.dp,
+            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.75f), tokens.border.copy(alpha = 0.25f), Color.White.copy(alpha = 0.45f)))
+        )
+        tokens.glassEffect == GlassEffect.NEBULA -> BorderStroke(
+            1.3.dp,
+            Brush.linearGradient(listOf(tokens.accent.copy(alpha = 0.85f), Color(0xFFA855F7).copy(alpha = 0.55f), tokens.accent.copy(alpha = 0.7f)))
+        )
+        else -> BorderStroke(1.dp, tokens.border)
+    }
+    val sheenBrush = when {
+        forceSolid -> null
+        tokens.glassEffect == GlassEffect.PRISM -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.13f), Color.Transparent, tokens.accent.copy(alpha = 0.08f))
+        )
+        tokens.glassEffect == GlassEffect.SATIN -> Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.08f))
+        )
+        tokens.glassEffect == GlassEffect.MIRROR -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.White.copy(alpha = 0.06f))
+        )
+        tokens.glassEffect == GlassEffect.NEBULA -> Brush.linearGradient(
+            listOf(tokens.accent.copy(alpha = 0.12f), Color.Transparent, Color(0xFF8B5CF6).copy(alpha = 0.08f))
+        )
+        else -> null
+    }
     Surface(
         modifier = modifier.clip(shape),
         shape = shape,
-        color = if (popup) tokens.glassPopup else tokens.glassBg,
-        border = BorderStroke(1.dp, tokens.border),
-        shadowElevation = if (popup) tokens.cardShadow else 0.dp
+        color = bgColor,
+        border = borderStroke,
+        shadowElevation = if (popup || forceSolid) tokens.cardShadow else 0.dp
     ) {
-        Column(content = content)
+        Column(
+            modifier = if (sheenBrush != null) Modifier.background(sheenBrush) else Modifier,
+            content = content
+        )
     }
 }
 

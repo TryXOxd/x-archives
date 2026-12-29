@@ -1,5 +1,6 @@
 package dev.xarchives.manager.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -132,7 +133,18 @@ fun MediaHubScreen(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
         )
 
-        when (section) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = section,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210)) +
+                    androidx.compose.animation.scaleIn(initialScale = 0.97f, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.85f))) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(130))
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "mediaSectionAnim"
+        ) { activeSec ->
+            Column(modifier = Modifier.fillMaxSize()) {
+        when (activeSec) {
             MediaSection.AUDIO -> {
                 val activePl = playlists.firstOrNull { it.id == activePlaylistId }
                 // Sub-tabs: All Songs | Liked | Playlists
@@ -393,6 +405,8 @@ fun MediaHubScreen(
                         }
                     }
                 }
+            }
+        }
             }
         }
     }

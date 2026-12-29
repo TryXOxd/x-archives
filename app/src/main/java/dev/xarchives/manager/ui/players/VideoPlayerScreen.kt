@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -33,19 +32,26 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -62,116 +68,89 @@ import dev.xarchives.manager.ui.GlassTokens
 import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-private enum class AspectOption(val label: String, val mode: Int) {
+enum class AspectOption(val label: String, val mode: Int) {
     FIT("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT),
     ZOOM("Crop", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
     FILL("Stretch", AspectRatioFrameLayout.RESIZE_MODE_FILL)
 }
 
+/**
+ * Persistent video player controller!
+ * Keeping ExoPlayer here prevents restart from 0:00 on Android PiP transitions
+ * AND enables YouTube-style in-app floating mini video player when pressing Back!
+ */
 @OptIn(UnstableApi::class)
-@Composable
-fun VideoPlayerScreen(
-    initialFile: File,
-    playlist: List<File>,
-    tokens: GlassTokens,
-    isInPipMode: Boolean = false,
-    onPipStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> },
-    onEnterPip: () -> Unit = {},
-    onClose: () -> Unit
-) {
-    val context = LocalContext.current
-    val activity = context as? Activity
-    val audioMgr = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    val maxVol = remember { audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+class VideoPlayerController(context: Context) {
+    val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext).build()
+    var queue by mutableStateOf<List<File>>(emptyList())
+    var currentIndex by mutableStateOf(0)
+    var isPlaying by mutableStateOf(false)
+    var isExpanded by mutableStateOf(false) // true = fullscreen, false = floating mini-player
+    var videoW by mutableStateOf(16)
+    var videoH by mutableStateOf(9)
+    var speed by mutableStateOf(1f)
+    var aspectIdx by mutableStateOf(0)
+    var loopOne by mutableStateOf(false)
+    var nightFilter by mutableStateOf(false)
+    var isMuted by mutableStateOf(false)
+    var pointA by mutableStateOf<Long?>(null)
+    var pointB by mutableStateOf<Long?>(null)
+    var currentTracks by mutableStateOf<Tracks>(Tracks.EMPTY)
 
-    val queue = remember(initialFile, playlist) {
-        if (playlist.isEmpty()) listOf(initialFile) else playlist
+    var onPipMetaChanged: ((active: Boolean, w: Int, h: Int) -> Unit)? = null
+    val currentFile: File? get() = queue.getOrNull(currentIndex)
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                onPipMetaChanged?.invoke(currentFile != null && playing, videoW, videoH)
+            }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoW = videoSize.width; videoH = videoSize.height
+                    onPipMetaChanged?.invoke(currentFile != null && isPlaying, videoW, videoH)
+                }
+            }
+            override fun onTracksChanged(tracks: Tracks) { currentTracks = tracks }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) {
+                    if (loopOne) { player.seekTo(0); player.play() }
+                    else if (currentIndex < queue.lastIndex) playAt(currentIndex + 1)
+                }
+            }
+        })
     }
-    var currentIndex by remember(initialFile) {
-        mutableStateOf(queue.indexOfFirst { it.absolutePath == initialFile.absolutePath }.coerceAtLeast(0))
-    }
-    val currentFile = queue[currentIndex]
 
-    val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply { playWhenReady = true }
-    }
-
-    var isPlaying by remember { mutableStateOf(true) }
-    var positionMs by remember { mutableStateOf(0L) }
-    var durationMs by remember { mutableStateOf(1L) }
-    var videoW by remember { mutableStateOf(16) }
-    var videoH by remember { mutableStateOf(9) }
-    var showControls by remember { mutableStateOf(true) }
-    var controlsLocked by remember { mutableStateOf(false) }
-    var speed by remember { mutableStateOf(1f) }
-    var aspectIdx by remember { mutableStateOf(0) }
-    var isLandscape by remember { mutableStateOf(false) }
-    var isMuted by remember { mutableStateOf(false) }
-    var loopOne by remember { mutableStateOf(false) }
-    var nightFilter by remember { mutableStateOf(false) }
-
-    // A-B Repeat Loop
-    var pointA by remember { mutableStateOf<Long?>(null) }
-    var pointB by remember { mutableStateOf<Long?>(null) }
-
-    // Dialogs & Drawers
-    var showSpeedDlg by remember { mutableStateOf(false) }
-    var showTracksDlg by remember { mutableStateOf(false) }
-    var showPlaylistDlg by remember { mutableStateOf(false) }
-    var currentTracks by remember { mutableStateOf<Tracks>(Tracks.EMPTY) }
-    var externalSubUri by remember { mutableStateOf<Uri?>(null) }
-
-    // MX Player-style gesture HUD states
-    var containerSize by remember { mutableStateOf(IntSize(1, 1)) }
-    var hudMode by remember { mutableStateOf<String?>(null) } // "bright", "vol", "seek", "tap"
-    var hudText by remember { mutableStateOf("") }
-    var hudFraction by remember { mutableStateOf(0f) }
-    var brightness by remember { mutableStateOf(0.6f) }
-    var volumeFrac by remember { mutableStateOf(audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol) }
-    var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
-    var dragAxis by remember { mutableStateOf(0) } // 0=none, 1=horiz, 2=vert-left, 3=vert-right
-
-    val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            externalSubUri = uri
-            val pos = exoPlayer.currentPosition
-            val subMime = if (uri.toString().lowercase().endsWith(".vtt")) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
-            val subCfg = MediaItem.SubtitleConfiguration.Builder(uri)
-                .setMimeType(subMime)
-                .setLanguage("en")
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                .build()
-            exoPlayer.setMediaItem(
-                MediaItem.Builder()
-                    .setUri(Uri.fromFile(currentFile))
-                    .setSubtitleConfigurations(listOf(subCfg))
-                    .build()
-            )
-            exoPlayer.prepare()
-            exoPlayer.seekTo(pos)
-            exoPlayer.playWhenReady = true
+    fun openVideo(file: File, playlist: List<File>) {
+        val list = if (playlist.isEmpty()) listOf(file) else playlist
+        val sameFile = currentFile?.absolutePath == file.absolutePath
+        queue = list
+        val nextIdx = list.indexOfFirst { it.absolutePath == file.absolutePath }.coerceAtLeast(0)
+        currentIndex = nextIdx
+        isExpanded = true
+        if (!sameFile || player.mediaItemCount == 0) {
+            loadCurrent()
+        } else {
+            player.play()
         }
     }
 
-    // Keep screen awake during video playback & restore orientation/brightness on exit
-    DisposableEffect(Unit) {
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val initB = activity?.window?.attributes?.screenBrightness ?: -1f
-        if (initB in 0f..1f) brightness = initB
-        onDispose {
-            onPipStateChanged(false, 16, 9)
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            exoPlayer.release()
-        }
+    fun playAt(idx: Int) {
+        if (idx !in queue.indices) return
+        currentIndex = idx
+        loadCurrent()
     }
 
-    LaunchedEffect(currentFile.absolutePath) {
-        pointA = null; pointB = null; externalSubUri = null
-        // Auto-load matching .srt/.vtt file next to the video if present
-        val matchingSub = listOf("srt", "vtt").map { File(currentFile.parentFile, "${currentFile.nameWithoutExtension}.$it") }.firstOrNull { it.exists() }
-        val builder = MediaItem.Builder().setUri(Uri.fromFile(currentFile))
+    private fun loadCurrent() {
+        val f = currentFile ?: return
+        pointA = null; pointB = null
+        val matchingSub = listOf("srt", "vtt")
+            .map { File(f.parentFile, "${f.nameWithoutExtension}.$it") }
+            .firstOrNull { it.exists() }
+        val builder = MediaItem.Builder().setUri(Uri.fromFile(f))
         if (matchingSub != null) {
             builder.setSubtitleConfigurations(
                 listOf(
@@ -182,68 +161,128 @@ fun VideoPlayerScreen(
                 )
             )
         }
-        exoPlayer.setMediaItem(builder.build())
-        exoPlayer.prepare()
-        exoPlayer.setPlaybackSpeed(speed)
-        exoPlayer.playWhenReady = true
+        player.setMediaItem(builder.build())
+        player.prepare()
+        player.setPlaybackSpeed(speed)
+        player.volume = if (isMuted) 0f else 1f
+        player.playWhenReady = true
+        onPipMetaChanged?.invoke(true, videoW, videoH)
     }
 
-    DisposableEffect(exoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-                onPipStateChanged(playing, videoW, videoH)
-            }
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    videoW = videoSize.width; videoH = videoSize.height
-                    onPipStateChanged(isPlaying, videoW, videoH)
-                }
-            }
-            override fun onTracksChanged(tracks: Tracks) { currentTracks = tracks }
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    durationMs = exoPlayer.duration.coerceAtLeast(1L)
-                    onPipStateChanged(isPlaying, videoW, videoH)
-                }
-                if (state == Player.STATE_ENDED) {
-                    if (loopOne) { exoPlayer.seekTo(0); exoPlayer.play() }
-                    else if (currentIndex < queue.lastIndex) currentIndex++
-                }
-            }
+    fun loadExternalSubtitle(uri: Uri) {
+        val f = currentFile ?: return
+        val pos = player.currentPosition
+        val subMime = if (uri.toString().lowercase().endsWith(".vtt")) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
+        val subCfg = MediaItem.SubtitleConfiguration.Builder(uri)
+            .setMimeType(subMime)
+            .setLanguage("en")
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        player.setMediaItem(
+            MediaItem.Builder().setUri(Uri.fromFile(f)).setSubtitleConfigurations(listOf(subCfg)).build()
+        )
+        player.prepare()
+        player.seekTo(pos)
+        player.playWhenReady = true
+    }
+
+    fun togglePlay() { if (player.isPlaying) player.pause() else player.play() }
+    fun minimizeToInAppPip() { isExpanded = false }
+    fun expand() { if (currentFile != null) isExpanded = true }
+    fun stopAndClose() {
+        isExpanded = false
+        player.stop()
+        player.clearMediaItems()
+        queue = emptyList()
+        onPipMetaChanged?.invoke(false, 16, 9)
+    }
+    fun release() {
+        onPipMetaChanged?.invoke(false, 16, 9)
+        player.release()
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun VideoPlayerScreen(
+    controller: VideoPlayerController,
+    tokens: GlassTokens,
+    isInPipMode: Boolean = false,
+    onEnterPip: () -> Unit = {},
+    onMinimize: () -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val activity = context as? Activity
+    val audioMgr = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVol = remember { audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    val currentFile = controller.currentFile ?: run { onClose(); return }
+    val exoPlayer = controller.player
+
+    var positionMs by remember { mutableStateOf(0L) }
+    var durationMs by remember { mutableStateOf(1L) }
+    var showControls by remember { mutableStateOf(true) }
+    var controlsLocked by remember { mutableStateOf(false) }
+    var isLandscape by remember { mutableStateOf(false) }
+    var showSpeedDlg by remember { mutableStateOf(false) }
+    var showTracksDlg by remember { mutableStateOf(false) }
+    var showPlaylistDlg by remember { mutableStateOf(false) }
+
+    // MX gesture states
+    var containerSize by remember { mutableStateOf(IntSize(1, 1)) }
+    var hudMode by remember { mutableStateOf<String?>(null) }
+    var hudText by remember { mutableStateOf("") }
+    var hudFraction by remember { mutableStateOf(0f) }
+    var brightness by remember { mutableStateOf(0.6f) }
+    var volumeFrac by remember { mutableStateOf(audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol) }
+    var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
+    var dragAxis by remember { mutableStateOf(0) }
+
+    val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) controller.loadExternalSubtitle(uri)
+    }
+
+    // Hide phone Status Bar & Navigation Bar cleanly during fullscreen video playback!
+    DisposableEffect(isInPipMode) {
+        val win = activity?.window
+        win?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val insetsCtrl = if (win != null) WindowCompat.getInsetsController(win, view) else null
+        insetsCtrl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsCtrl?.hide(WindowInsetsCompat.Type.systemBars())
+        val initB = win?.attributes?.screenBrightness ?: -1f
+        if (initB in 0f..1f) brightness = initB
+        onDispose {
+            win?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            insetsCtrl?.show(WindowInsetsCompat.Type.systemBars())
+            if (!isInPipMode) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
-        exoPlayer.addListener(listener)
-        onDispose { exoPlayer.removeListener(listener) }
     }
 
-    // Smooth ticker + A-B loop check
-    LaunchedEffect(exoPlayer, isPlaying, pointA, pointB) {
+    LaunchedEffect(exoPlayer, controller.isPlaying, controller.pointA, controller.pointB) {
         while (true) {
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             durationMs = exoPlayer.duration.coerceAtLeast(1L)
-            val a = pointA; val b = pointB
-            if (a != null && b != null && b > a && positionMs >= b) {
-                exoPlayer.seekTo(a)
-            }
+            val a = controller.pointA; val b = controller.pointB
+            if (a != null && b != null && b > a && positionMs >= b) exoPlayer.seekTo(a)
             delay(200)
         }
     }
 
-    // Auto-hide controls & transient tap badge
-    LaunchedEffect(showControls, isPlaying, controlsLocked) {
-        if (showControls && isPlaying && !controlsLocked) {
-            delay(3800)
+    LaunchedEffect(showControls, controller.isPlaying, controlsLocked) {
+        if (showControls && controller.isPlaying && !controlsLocked) {
+            delay(3600)
             showControls = false
         }
     }
     LaunchedEffect(hudMode, hudText) {
         if (hudMode == "tap") {
-            delay(750)
+            delay(700)
             hudMode = null
         }
     }
 
-    val resizeMode = AspectOption.entries[aspectIdx].mode
+    val resizeMode = AspectOption.entries[controller.aspectIdx].mode
 
     Box(
         modifier = Modifier
@@ -267,9 +306,8 @@ fun VideoPlayerScreen(
                                 hudMode = "tap"; hudText = "+10s »"
                             }
                             else -> {
-                                if (exoPlayer.isPlaying) { exoPlayer.pause(); hudText = "Paused" }
-                                else { exoPlayer.play(); hudText = "Playing" }
-                                hudMode = "tap"
+                                controller.togglePlay()
+                                hudMode = "tap"; hudText = if (exoPlayer.isPlaying) "Playing" else "Paused"
                             }
                         }
                     }
@@ -297,17 +335,12 @@ fun VideoPlayerScreen(
                         if (hudMode != "tap") hudMode = null
                         dragAxis = 0
                     },
-                    onDragCancel = {
-                        seekPreviewMs = null
-                        hudMode = null
-                        dragAxis = 0
-                    },
+                    onDragCancel = { seekPreviewMs = null; hudMode = null; dragAxis = 0 },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         if (dragAxis == 0) {
-                            dragAxis = if (abs(dragAmount.x) > abs(dragAmount.y) * 1.15f) {
-                                1
-                            } else if (change.position.x < containerSize.width * 0.5f) 2 else 3
+                            dragAxis = if (abs(dragAmount.x) > abs(dragAmount.y) * 1.15f) 1
+                            else if (change.position.x < containerSize.width * 0.5f) 2 else 3
                         }
                         when (dragAxis) {
                             1 -> {
@@ -317,28 +350,22 @@ fun VideoPlayerScreen(
                                 seekPreviewMs = target
                                 hudMode = "seek"
                                 val sign = if (deltaMs >= 0) "+" else "-"
-                                hudText = "$sign${fmtTime(abs(deltaMs))}  •  ${fmtTime(target)}"
+                                hudText = "$sign${fmtTime(abs(deltaMs))} • ${fmtTime(target)}"
                             }
                             2 -> {
                                 val h = containerSize.height.coerceAtLeast(1).toFloat()
                                 brightness = (brightness - dragAmount.y / (h * 0.75f)).coerceIn(0.02f, 1f)
                                 activity?.window?.let { win ->
-                                    val lp = win.attributes
-                                    lp.screenBrightness = brightness
-                                    win.attributes = lp
+                                    val lp = win.attributes; lp.screenBrightness = brightness; win.attributes = lp
                                 }
-                                hudMode = "bright"
-                                hudFraction = brightness
-                                hudText = "${(brightness * 100).toInt()}%"
+                                hudMode = "bright"; hudFraction = brightness; hudText = "${(brightness * 100).toInt()}%"
                             }
                             3 -> {
                                 val h = containerSize.height.coerceAtLeast(1).toFloat()
                                 volumeFrac = (volumeFrac - dragAmount.y / (h * 0.75f)).coerceIn(0f, 1f)
-                                val targetVol = (volumeFrac * maxVol).toInt().coerceIn(0, maxVol)
-                                audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
-                                hudMode = "vol"
-                                hudFraction = volumeFrac
-                                hudText = "${(volumeFrac * 100).toInt()}%"
+                                val tv = (volumeFrac * maxVol).toInt().coerceIn(0, maxVol)
+                                audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, tv, 0)
+                                hudMode = "vol"; hudFraction = volumeFrac; hudText = "${(volumeFrac * 100).toInt()}%"
                             }
                         }
                     }
@@ -353,159 +380,163 @@ fun VideoPlayerScreen(
                     this.resizeMode = resizeMode
                 }
             },
-            update = { view -> view.resizeMode = resizeMode },
+            update = { view ->
+                if (view.player !== exoPlayer) view.player = exoPlayer
+                view.resizeMode = resizeMode
+            },
             modifier = Modifier.fillMaxSize()
         )
 
-        // Eye-comfort night warm tint overlay
-        if (nightFilter && !isInPipMode) {
+        if (controller.nightFilter && !isInPipMode) {
             Box(Modifier.fillMaxSize().background(Color(0x38FF8C00)))
         }
 
-        // MX-style Floating Gesture HUD (Brightness / Volume / Seek / Double-Tap)
+        // Gesture HUD
         if (!isInPipMode && hudMode != null) {
             when (hudMode) {
                 "bright", "vol" -> {
-                    GlassCard(tokens = tokens, popup = true, radius = 20.dp, modifier = Modifier.align(if (hudMode == "bright") Alignment.CenterStart else Alignment.CenterEnd).padding(28.dp)) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(if (hudMode == "bright") Icons.Rounded.BrightnessHigh else Icons.AutoMirrored.Rounded.VolumeUp, null, tint = tokens.accent, modifier = Modifier.size(22.dp))
-                            Box(modifier = Modifier.width(6.dp).height(110.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.BottomCenter) {
+                    GlassCard(tokens = tokens, popup = true, radius = 18.dp, modifier = Modifier.align(if (hudMode == "bright") Alignment.CenterStart else Alignment.CenterEnd).padding(22.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(if (hudMode == "bright") Icons.Rounded.BrightnessHigh else Icons.AutoMirrored.Rounded.VolumeUp, null, tint = tokens.accent, modifier = Modifier.size(20.dp))
+                            Box(modifier = Modifier.width(5.dp).height(96.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.BottomCenter) {
                                 Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(hudFraction.coerceIn(0f, 1f)).clip(CircleShape).background(tokens.accent))
                             }
-                            Text(hudText, color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                            Text(hudText, color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 10.sp)
                         }
                     }
                 }
                 else -> {
                     GlassCard(tokens = tokens, popup = true, radius = 999.dp, modifier = Modifier.align(Alignment.Center)) {
-                        Text(hudText, color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                        Text(hudText, color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
                     }
                 }
             }
         }
 
-        // Glass Overlay Controls (hidden cleanly when in Picture-in-Picture mode!)
+        // Ultra-Compact Frosted Glass Controls (leaves ~85%+ of video completely open!)
         AnimatedVisibility(visible = showControls && !isInPipMode, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xC2000000), Color.Transparent, Color.Transparent, Color(0xD2000000))
-                        )
-                    )
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .background(Brush.verticalGradient(listOf(Color(0x88000000), Color.Transparent, Color.Transparent, Color(0x99000000))))
             ) {
-                // Top Pro Toolbar (Back, Title/Res, PiP, Audio/Sub, Playlist, Mute, Rotate, Lock)
+                // Slim Top Glass Bar
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp).align(Alignment.TopCenter),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0x660B101D))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0x66000000))) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                    IconButton(onClick = onMinimize, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Minimize", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                     if (!controlsLocked) {
-                        Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                            Text(currentFile.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${videoW}×${videoH} • ${currentIndex + 1}/${queue.size}", color = tokens.accent, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                            Text(currentFile.nameWithoutExtension, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${controller.videoW}×${controller.videoH}", color = tokens.accent, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                         }
-                        IconButton(onClick = onEnterPip, modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0x55000000))) {
-                            Icon(Icons.Rounded.PictureInPictureAlt, "PiP Mode", tint = Color.White, modifier = Modifier.size(19.dp))
+                        TopGlassIcon(Icons.Rounded.PictureInPictureAlt, "PiP", Color.White, onEnterPip)
+                        TopGlassIcon(Icons.Rounded.Subtitles, "Tracks", Color.White) { showTracksDlg = true }
+                        if (controller.queue.size > 1) TopGlassIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", Color.White) { showPlaylistDlg = true }
+                        TopGlassIcon(if (controller.isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute", if (controller.isMuted) tokens.warn else Color.White) {
+                            controller.isMuted = !controller.isMuted; exoPlayer.volume = if (controller.isMuted) 0f else 1f
                         }
-                        IconButton(onClick = { showTracksDlg = true }, modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0x55000000))) {
-                            Icon(Icons.Rounded.Subtitles, "Audio & Subtitles", tint = Color.White, modifier = Modifier.size(19.dp))
-                        }
-                        if (queue.size > 1) {
-                            IconButton(onClick = { showPlaylistDlg = true }, modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0x55000000))) {
-                                Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Playlist", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
-                        }
-                        IconButton(onClick = { isMuted = !isMuted; exoPlayer.volume = if (isMuted) 0f else 1f }, modifier = Modifier.size(36.dp)) {
-                            Icon(if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute", tint = Color.White, modifier = Modifier.size(19.dp))
-                        }
-                        IconButton(onClick = {
+                        TopGlassIcon(Icons.Rounded.ScreenRotation, "Rotate", Color.White) {
                             isLandscape = !isLandscape
                             activity?.requestedOrientation = if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Rounded.ScreenRotation, "Rotate", tint = Color.White, modifier = Modifier.size(19.dp))
                         }
+                        TopGlassIcon(Icons.Rounded.Close, "Close", Color.White.copy(alpha = 0.85f), onClose)
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
                     IconButton(
                         onClick = { controlsLocked = !controlsLocked },
-                        modifier = Modifier.size(38.dp).clip(CircleShape).background(if (controlsLocked) tokens.accent else Color(0x66000000))
+                        modifier = Modifier.size(32.dp).clip(CircleShape).background(if (controlsLocked) tokens.accent else Color.Transparent)
                     ) {
-                        Icon(if (controlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, "Lock", tint = if (controlsLocked) tokens.onAccent else Color.White, modifier = Modifier.size(19.dp))
+                        Icon(if (controlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, "Lock", tint = if (controlsLocked) tokens.onAccent else Color.White, modifier = Modifier.size(17.dp))
                     }
                 }
 
-                // Center Play/Seek Controls
+                // Compact Center Play/Seek Buttons
                 if (!controlsLocked) {
                     Row(
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (queue.size > 1) {
+                        if (controller.queue.size > 1) {
                             IconButton(
-                                onClick = { if (currentIndex > 0) currentIndex-- },
-                                modifier = Modifier.size(46.dp).clip(CircleShape).background(Color(0x66000000))
-                            ) { Icon(Icons.Rounded.SkipPrevious, "Prev", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                                onClick = { if (controller.currentIndex > 0) controller.playAt(controller.currentIndex - 1) },
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0x660B101D)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            ) { Icon(Icons.Rounded.SkipPrevious, "Prev", tint = Color.White, modifier = Modifier.size(22.dp)) }
                         }
                         IconButton(
                             onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
-                            modifier = Modifier.size(52.dp).clip(CircleShape).background(Color(0x66000000))
-                        ) { Icon(Icons.Rounded.Replay10, "-10s", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                            modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0x660B101D)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        ) { Icon(Icons.Rounded.Replay10, "-10s", tint = Color.White, modifier = Modifier.size(24.dp)) }
 
                         IconButton(
-                            onClick = { if (isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                            modifier = Modifier.size(72.dp).clip(CircleShape).background(tokens.accent)
+                            onClick = { controller.togglePlay() },
+                            modifier = Modifier.size(58.dp).clip(CircleShape).background(tokens.accent).border(1.5.dp, Color.White.copy(alpha = 0.4f), CircleShape)
                         ) {
-                            Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/Pause", tint = tokens.onAccent, modifier = Modifier.size(40.dp))
+                            Icon(if (controller.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/Pause", tint = tokens.onAccent, modifier = Modifier.size(32.dp))
                         }
 
                         IconButton(
                             onClick = { exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(durationMs)) },
-                            modifier = Modifier.size(52.dp).clip(CircleShape).background(Color(0x66000000))
-                        ) { Icon(Icons.Rounded.Forward10, "+10s", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                            modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0x660B101D)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        ) { Icon(Icons.Rounded.Forward10, "+10s", tint = Color.White, modifier = Modifier.size(24.dp)) }
 
-                        if (queue.size > 1) {
+                        if (controller.queue.size > 1) {
                             IconButton(
-                                onClick = { if (currentIndex < queue.lastIndex) currentIndex++ },
-                                modifier = Modifier.size(46.dp).clip(CircleShape).background(Color(0x66000000))
-                            ) { Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                                onClick = { if (controller.currentIndex < controller.queue.lastIndex) controller.playAt(controller.currentIndex + 1) },
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0x660B101D)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            ) { Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(22.dp)) }
                         }
                     }
 
-                    // Bottom MX-Pro Control Bar
-                    GlassCard(
-                        tokens = tokens, popup = true, radius = 22.dp,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp)
+                    // Slim Bottom Frosted-Glass Capsule with ICON-ONLY action buttons!
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0x700B101D))
+                            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Slider(
-                                value = ((seekPreviewMs ?: positionMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f),
-                                onValueChange = { f -> exoPlayer.seekTo((f * durationMs).toLong()) },
-                                colors = SliderDefaults.colors(thumbColor = tokens.accent, activeTrackColor = tokens.accent, inactiveTrackColor = Color.White.copy(alpha = 0.25f))
-                            )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("${fmtTime(positionMs)} / ${fmtTime(durationMs)}", color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    SmallVideoChip(if (pointA == null) "A-B" else if (pointB == null) "A→?" else "A-B ✓", pointA != null, tokens) {
-                                        when {
-                                            pointA == null -> pointA = exoPlayer.currentPosition
-                                            pointB == null -> { val b = exoPlayer.currentPosition; if (b > (pointA ?: 0L)) pointB = b else pointA = null }
-                                            else -> { pointA = null; pointB = null }
-                                        }
+                        Slider(
+                            value = ((seekPreviewMs ?: positionMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f),
+                            onValueChange = { f -> exoPlayer.seekTo((f * durationMs).toLong()) },
+                            colors = SliderDefaults.colors(thumbColor = tokens.accent, activeTrackColor = tokens.accent, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
+                            modifier = Modifier.height(26.dp)
+                        )
+                        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${fmtTime(positionMs)} / ${fmtTime(durationMs)}", color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                BottomVideoIcon(Icons.Rounded.RepeatOn, "A-B Loop", controller.pointA != null, tokens) {
+                                    when {
+                                        controller.pointA == null -> controller.pointA = exoPlayer.currentPosition
+                                        controller.pointB == null -> { val b = exoPlayer.currentPosition; if (b > (controller.pointA ?: 0L)) controller.pointB = b else controller.pointA = null }
+                                        else -> { controller.pointA = null; controller.pointB = null }
                                     }
-                                    SmallVideoChip("Loop", loopOne, tokens) { loopOne = !loopOne }
-                                    SmallVideoChip("Night", nightFilter, tokens) { nightFilter = !nightFilter }
-                                    SmallVideoChip("${speed}x", speed != 1f, tokens) { showSpeedDlg = true }
-                                    SmallVideoChip(AspectOption.entries[aspectIdx].label, aspectIdx != 0, tokens) {
-                                        aspectIdx = (aspectIdx + 1) % AspectOption.entries.size
-                                    }
+                                }
+                                BottomVideoIcon(if (controller.loopOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Loop", controller.loopOne, tokens) {
+                                    controller.loopOne = !controller.loopOne
+                                }
+                                BottomVideoIcon(Icons.Rounded.Bedtime, "Night Filter", controller.nightFilter, tokens) {
+                                    controller.nightFilter = !controller.nightFilter
+                                }
+                                BottomVideoIcon(Icons.Rounded.Speed, "Speed", controller.speed != 1f, tokens) { showSpeedDlg = true }
+                                BottomVideoIcon(Icons.Rounded.AspectRatio, "Aspect", controller.aspectIdx != 0, tokens) {
+                                    controller.aspectIdx = (controller.aspectIdx + 1) % AspectOption.entries.size
                                 }
                             }
                         }
@@ -517,16 +548,16 @@ fun VideoPlayerScreen(
         // Speed Picker Dialog
         if (showSpeedDlg) {
             Dialog(onDismissRequest = { showSpeedDlg = false }) {
-                GlassCard(tokens = tokens, popup = true, radius = 24.dp) {
+                GlassCard(tokens = tokens, forceSolid = true, radius = 24.dp) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Playback Speed", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
                         listOf(listOf(0.25f, 0.5f, 0.75f, 1f), listOf(1.25f, 1.5f, 1.75f, 2f), listOf(2.5f, 3f)).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { spVal ->
-                                    val act = speed == spVal
+                                    val act = controller.speed == spVal
                                     Box(
                                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (act) tokens.accent else tokens.glassSoft).clickable {
-                                            speed = spVal; exoPlayer.setPlaybackSpeed(spVal); showSpeedDlg = false
+                                            controller.speed = spVal; exoPlayer.setPlaybackSpeed(spVal); showSpeedDlg = false
                                         }.padding(vertical = 10.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -540,10 +571,10 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Audio & Subtitle Tracks Dialog
+        // Audio & Subtitles Dialog
         if (showTracksDlg) {
             Dialog(onDismissRequest = { showTracksDlg = false }) {
-                GlassCard(tokens = tokens, popup = true, radius = 24.dp) {
+                GlassCard(tokens = tokens, forceSolid = true, radius = 24.dp) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Audio & Subtitles", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
                         Row(
@@ -556,12 +587,11 @@ fun VideoPlayerScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Load External Subtitle (.srt / .vtt)", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
-                        val audioGroups = currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                        val audioGroups = controller.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                         if (audioGroups.isNotEmpty()) {
                             Text("Audio Tracks", color = tokens.accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
                             audioGroups.forEachIndexed { gi, g ->
                                 val fmt = g.getTrackFormat(0)
-                                val label = "${fmt.language ?: "Track ${gi + 1}"} • ${fmt.channelCount}ch"
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(tokens.glassSoft).clickable {
                                         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
@@ -569,12 +599,12 @@ fun VideoPlayerScreen(
                                     }.padding(10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(label, color = tokens.textMain, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("${fmt.language ?: "Track ${gi + 1}"} • ${fmt.channelCount}ch", color = tokens.textMain, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     if (g.isSelected) Icon(Icons.Rounded.Check, null, tint = tokens.accent, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
-                        val textGroups = currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+                        val textGroups = controller.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
                         if (textGroups.isNotEmpty()) {
                             Text("Subtitles", color = tokens.accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
                             Row(
@@ -604,17 +634,17 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Video Playlist Drawer
+        // Playlist Drawer
         if (showPlaylistDlg) {
             Dialog(onDismissRequest = { showPlaylistDlg = false }) {
-                GlassCard(tokens = tokens, popup = true, radius = 24.dp, modifier = Modifier.fillMaxWidth().fillMaxHeight(0.65f)) {
-                    Text("Playlist (${queue.size})", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.padding(16.dp))
+                GlassCard(tokens = tokens, forceSolid = true, radius = 24.dp, modifier = Modifier.fillMaxWidth().fillMaxHeight(0.65f)) {
+                    Text("Playlist (${controller.queue.size})", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.padding(16.dp))
                     HorizontalDivider(color = tokens.borderSoft)
                     LazyColumn(modifier = Modifier.weight(1f).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        itemsIndexed(queue) { idx, vf ->
-                            val act = idx == currentIndex
+                        itemsIndexed(controller.queue) { idx, vf ->
+                            val act = idx == controller.currentIndex
                             Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (act) tokens.accent.copy(alpha = 0.22f) else Color.Transparent).clickable { currentIndex = idx; showPlaylistDlg = false }.padding(12.dp),
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (act) tokens.accent.copy(alpha = 0.22f) else Color.Transparent).clickable { controller.playAt(idx); showPlaylistDlg = false }.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(if (act) Icons.Rounded.PlayArrow else Icons.Rounded.Movie, null, tint = if (act) tokens.accent else tokens.textMuted, modifier = Modifier.size(18.dp))
@@ -628,21 +658,112 @@ fun VideoPlayerScreen(
     }
 }
 
+/**
+ * YouTube-style draggable floating In-App Mini Video Player!
+ * Plays smoothly over Files / Storage / Media when you press Back inside the Video Player.
+ */
+@OptIn(UnstableApi::class)
 @Composable
-private fun SmallVideoChip(label: String, active: Boolean, tokens: GlassTokens, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (active) tokens.onAccent else Color.White,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
+fun FloatingMiniVideoPlayer(
+    controller: VideoPlayerController,
+    tokens: GlassTokens,
+    onExpand: () -> Unit,
+    onEnterPip: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (controller.currentFile == null) return
+    var offX by remember { mutableStateOf(0f) }
+    var offY by remember { mutableStateOf(0f) }
+
+    Box(
+        modifier = modifier
+            .offset { IntOffset(offX.roundToInt(), offY.roundToInt()) }
+            .size(width = 216.dp, height = 126.dp)
+            .shadow(16.dp, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black)
+            .border(1.5.dp, tokens.accent.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    offX += dragAmount.x
+                    offY += dragAmount.y
+                }
+            }
+            .clickable(onClick = onExpand)
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    player = controller.player
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                }
+            },
+            update = { view ->
+                if (view.player !== controller.player) view.player = controller.player
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        // Subtle overlay mini controls
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.56f))
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onEnterPip, modifier = Modifier.size(26.dp)) {
+                Icon(Icons.Rounded.PictureInPictureAlt, "System PiP", tint = Color.White, modifier = Modifier.size(14.dp))
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(26.dp)) {
+                Icon(Icons.Rounded.Close, "Close", tint = Color.White, modifier = Modifier.size(14.dp))
+            }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                controller.currentFile?.nameWithoutExtension ?: "",
+                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { controller.togglePlay() }, modifier = Modifier.size(26.dp)) {
+                Icon(if (controller.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/Pause", tint = tokens.accent, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopGlassIcon(icon: ImageVector, desc: String, tint: Color, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        Icon(icon, desc, tint = tint, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun BottomVideoIcon(icon: ImageVector, desc: String, active: Boolean, tokens: GlassTokens, onClick: () -> Unit) {
+    Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (active) tokens.accent else Color.White.copy(alpha = 0.14f))
-            .border(1.dp, if (active) Color.White.copy(alpha = 0.35f) else Color.Transparent, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    )
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(if (active) tokens.accent.copy(alpha = 0.28f) else Color.Transparent)
+            .border(if (active) 1.dp else 0.dp, if (active) tokens.accent else Color.Transparent, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, desc, tint = if (active) tokens.accent else Color.White.copy(alpha = 0.88f), modifier = Modifier.size(17.dp))
+    }
 }
 
 fun fmtTime(ms: Long): String {

@@ -58,8 +58,20 @@ fun DocumentViewerScreen(
 
 @Composable
 private fun HtmlViewerBody(file: File, tokens: GlassTokens, onEdit: (File) -> Unit, onClose: () -> Unit) {
+    var progress by remember { mutableStateOf(0) }
+    val sizeBytes = remember(file.absolutePath) { file.length() }
+    val isHuge = sizeBytes > 4L * 1024L * 1024L
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0E1320)).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        DocTopBar(file.name, "HTML Viewer (Offline Safe)", tokens, onEdit = { onEdit(file) }, onClose = onClose)
+        DocTopBar(file.name, "HTML Viewer • ${dev.xarchives.manager.core.FormatUtils.formatBytes(sizeBytes)}", tokens, onEdit = { onEdit(file) }, onClose = onClose)
+        if (isHuge) {
+            Row(modifier = Modifier.fillMaxWidth().background(tokens.warn.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Large HTML (>4MB) — tap Edit for ultra-fast chunk view", color = tokens.warn, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onEdit(file) }) { Text("Chunks", color = tokens.accent, fontWeight = FontWeight.Black, fontSize = 11.sp) }
+            }
+        }
+        if (progress in 1..99) {
+            LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp), color = tokens.accent)
+        }
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { ctx ->
                 android.webkit.WebView(ctx).apply {
@@ -67,6 +79,13 @@ private fun HtmlViewerBody(file: File, tokens: GlassTokens, onEdit: (File) -> Un
                     settings.allowFileAccess = true
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onProgressChanged(view: android.webkit.WebView?, newProgress: Int) {
+                            progress = newProgress
+                        }
+                    }
                     loadUrl(android.net.Uri.fromFile(file).toString())
                 }
             },
@@ -202,15 +221,31 @@ private fun PdfViewerBody(file: File, tokens: GlassTokens, onClose: () -> Unit) 
 @Composable
 private fun CsvViewerBody(file: File, tokens: GlassTokens, onEdit: (File) -> Unit, onClose: () -> Unit) {
     var rows by remember { mutableStateOf<List<List<String>>>(emptyList()) }
+    var truncated by remember { mutableStateOf(false) }
     LaunchedEffect(file.absolutePath) {
-        rows = withContext(Dispatchers.IO) {
-            runCatching { file.readLines().take(200).map { it.split(",") } }.getOrDefault(emptyList())
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val out = mutableListOf<List<String>>()
+                file.bufferedReader(Charsets.UTF_8).use { br ->
+                    var line = br.readLine()
+                    while (line != null && out.size < 300) {
+                        out.add(line.split(",").take(24))
+                        line = br.readLine()
+                    }
+                    truncated = line != null
+                }
+                rows = out
+            }
         }
     }
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xE0080B12)).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        DocTopBar(file.name, "CSV Table (${rows.size} rows)", tokens, onEdit = { onEdit(file) }, onClose = onClose)
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            rows.forEachIndexed { rIdx, cols ->
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xE8080B12)).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        DocTopBar(file.name, "CSV Table (${rows.size}${if (truncated) "+" else ""} rows)", tokens, onEdit = { onEdit(file) }, onClose = onClose)
+        androidx.compose.foundation.lazy.LazyColumn(
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items(rows.size) { rIdx ->
+                val cols = rows[rIdx]
                 Row(
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (rIdx == 0) tokens.accent.copy(alpha = 0.25f) else tokens.glassSoft).padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -233,20 +268,31 @@ private fun OfficeTextViewerBody(file: File, tokens: GlassTokens, onClose: () ->
                 ZipFile(file).use { zf ->
                     val entryName = if (file.extension.lowercase() == "docx") "word/document.xml" else "content.xml"
                     val entry = zf.getEntry(entryName) ?: return@withContext "No readable document body found."
-                    val xml = zf.getInputStream(entry).bufferedReader().readText()
-                    xml.replace(Regex("</w:p>|</text:p>"), "\n\n")
+                    val maxBytes = 1_500_000
+                    val buf = ByteArray(minOf(maxBytes, entry.size.coerceAtLeast(1L).toInt()))
+                    val inp = zf.getInputStream(entry)
+                    var readTotal = 0
+                    while (readTotal < buf.size) {
+                        val n = inp.read(buf, readTotal, buf.size - readTotal)
+                        if (n <= 0) break
+                        readTotal += n
+                    }
+                    val xml = String(buf, 0, readTotal, Charsets.UTF_8)
+                    val parsed = xml.replace(Regex("</w:p>|</text:p>"), "\n\n")
                         .replace(Regex("<[^>]+>"), "")
                         .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
                         .trim().ifEmpty { "(Empty document)" }
+                    if (entry.size > maxBytes) "$parsed\n\n… (Truncated preview for memory safety)" else parsed
                 }
             }.getOrElse { "Could not read document: ${it.message}" }
         }
     }
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xE0080B12)).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xE8080B12)).windowInsetsPadding(WindowInsets.safeDrawing)) {
         DocTopBar(file.name, "Document Reader", tokens, onEdit = null, onClose = onClose)
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
-            GlassCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
-                Text(text, color = tokens.textMain, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(18.dp))
+        val paras = remember(text) { text.split("\n") }
+        androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(paras.size) { i ->
+                Text(paras[i], color = tokens.textMain, fontSize = 14.sp, lineHeight = 22.sp)
             }
         }
     }
@@ -254,14 +300,31 @@ private fun OfficeTextViewerBody(file: File, tokens: GlassTokens, onClose: () ->
 
 @Composable
 private fun MarkdownOrFormattedViewer(file: File, tokens: GlassTokens, onEdit: (File) -> Unit, onClose: () -> Unit) {
-    var text by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf<List<String>>(emptyList()) }
+    var truncated by remember { mutableStateOf(false) }
     LaunchedEffect(file.absolutePath) {
-        text = withContext(Dispatchers.IO) { runCatching { file.readText().take(80_000) }.getOrDefault("") }
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val out = mutableListOf<String>()
+                var chars = 0
+                file.bufferedReader(Charsets.UTF_8).use { br ->
+                    var line = br.readLine()
+                    while (line != null && out.size < 1200 && chars < 140_000) {
+                        out.add(line)
+                        chars += line.length
+                        line = br.readLine()
+                    }
+                    truncated = line != null
+                }
+                lines = out
+            }
+        }
     }
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xE0080B12)).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        DocTopBar(file.name, "Document Viewer", tokens, onEdit = { onEdit(file) }, onClose = onClose)
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            text.lines().forEach { line ->
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xE8080B12)).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        DocTopBar(file.name, if (truncated) "Preview (tap Edit for full chunks)" else "Document Viewer", tokens, onEdit = { onEdit(file) }, onClose = onClose)
+        androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(lines.size) { i ->
+                val line = lines[i]
                 when {
                     line.startsWith("# ") -> Text(line.removePrefix("# "), color = tokens.accent, fontWeight = FontWeight.Black, fontSize = 20.sp)
                     line.startsWith("## ") -> Text(line.removePrefix("## "), color = tokens.textMain, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
@@ -275,7 +338,7 @@ private fun MarkdownOrFormattedViewer(file: File, tokens: GlassTokens, onEdit: (
 
 @Composable
 private fun DocTopBar(title: String, sub: String, tokens: GlassTokens, onEdit: (() -> Unit)?, onClose: () -> Unit) {
-    GlassCard(tokens = tokens, popup = true, radius = 0.dp, modifier = Modifier.fillMaxWidth()) {
+    GlassCard(tokens = tokens, forceSolid = true, radius = 0.dp, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = tokens.textMain) }
             Column(modifier = Modifier.weight(1f)) {

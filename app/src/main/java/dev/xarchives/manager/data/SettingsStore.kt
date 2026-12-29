@@ -11,7 +11,6 @@ class SettingsStore(context: Context) {
         context.getSharedPreferences("xarchives_prefs", Context.MODE_PRIVATE)
 
     fun load(): AppSettings {
-        // One-time migration so upgrading users automatically receive the new default wallpaper photo
         if (!prefs.getBoolean("v42_default_wp_applied", false)) {
             val curWp = prefs.getString("wallpaperId", null)
             val ed = prefs.edit().putBoolean("v42_default_wp_applied", true)
@@ -26,6 +25,9 @@ class SettingsStore(context: Context) {
             themeMode = runCatching { AppThemeMode.valueOf(prefs.getString("themeMode", "DARK")!!) }.getOrDefault(AppThemeMode.DARK),
             accentHex = prefs.getLong("accentHex", 0xFF00E5FF),
             glassStyle = runCatching { GlassStyle.valueOf(prefs.getString("glassStyle", "FROSTED")!!) }.getOrDefault(GlassStyle.FROSTED),
+            glassEffect = runCatching { GlassEffect.valueOf(prefs.getString("glassEffect", "PRISM")!!) }.getOrDefault(GlassEffect.PRISM),
+            glassTintHex = prefs.getLong("glassTintHex", 0x00000000L),
+            solidColorHex = prefs.getLong("solidColorHex", 0xFF101522),
             nameStyle = runCatching { NamePillStyle.valueOf(prefs.getString("nameStyle", "PILL")!!) }.getOrDefault(NamePillStyle.PILL),
             namePillAlpha = prefs.getFloat("namePillAlpha", 0.14f),
             namePillRadiusDp = prefs.getFloat("namePillRadiusDp", 9f),
@@ -45,6 +47,11 @@ class SettingsStore(context: Context) {
             fontChoice = runCatching { FontChoice.valueOf(prefs.getString("fontChoice", "SANS")!!) }.getOrDefault(FontChoice.SANS),
             fontScale = prefs.getFloat("fontScale", 1.0f),
             rowDensity = runCatching { RowDensity.valueOf(prefs.getString("rowDensity", "BALANCED")!!) }.getOrDefault(RowDensity.BALANCED),
+            itemGapDp = prefs.getFloat("itemGapDp", 5f),
+            gridColumns = prefs.getInt("gridColumns", 0),
+            showStorageCard = prefs.getBoolean("showStorageCard", true),
+            compactTopBar = prefs.getBoolean("compactTopBar", false),
+            defaultStartTab = runCatching { MainNavTab.valueOf(prefs.getString("defaultStartTab", "FILES")!!) }.getOrDefault(MainNavTab.FILES),
             navBarStyle = runCatching { NavBarStyle.valueOf(prefs.getString("navBarStyle", "FLOATING_PILL")!!) }.getOrDefault(NavBarStyle.FLOATING_PILL),
             highRefresh120Hz = prefs.getBoolean("highRefresh120Hz", true),
             showThumbnails = prefs.getBoolean("showThumbnails", true),
@@ -52,6 +59,7 @@ class SettingsStore(context: Context) {
             showPermissions = prefs.getBoolean("showPermissions", false),
             rootEnabled = prefs.getBoolean("rootEnabled", false),
             aiEnabled = prefs.getBoolean("aiEnabled", true),
+            onlineAiEnabled = prefs.getBoolean("onlineAiEnabled", false),
             autoCheckUpdates = prefs.getBoolean("autoCheckUpdates", true),
             defaultArchiveFormat = prefs.getString("defaultArchiveFormat", "zip") ?: "zip",
             gridView = prefs.getBoolean("gridView", false),
@@ -64,6 +72,9 @@ class SettingsStore(context: Context) {
             .putString("themeMode", s.themeMode.name)
             .putLong("accentHex", s.accentHex)
             .putString("glassStyle", s.glassStyle.name)
+            .putString("glassEffect", s.glassEffect.name)
+            .putLong("glassTintHex", s.glassTintHex)
+            .putLong("solidColorHex", s.solidColorHex)
             .putString("nameStyle", s.nameStyle.name)
             .putFloat("namePillAlpha", s.namePillAlpha)
             .putFloat("namePillRadiusDp", s.namePillRadiusDp)
@@ -83,6 +94,11 @@ class SettingsStore(context: Context) {
             .putString("fontChoice", s.fontChoice.name)
             .putFloat("fontScale", s.fontScale)
             .putString("rowDensity", s.rowDensity.name)
+            .putFloat("itemGapDp", s.itemGapDp)
+            .putInt("gridColumns", s.gridColumns)
+            .putBoolean("showStorageCard", s.showStorageCard)
+            .putBoolean("compactTopBar", s.compactTopBar)
+            .putString("defaultStartTab", s.defaultStartTab.name)
             .putString("navBarStyle", s.navBarStyle.name)
             .putBoolean("highRefresh120Hz", s.highRefresh120Hz)
             .putBoolean("showThumbnails", s.showThumbnails)
@@ -90,6 +106,7 @@ class SettingsStore(context: Context) {
             .putBoolean("showPermissions", s.showPermissions)
             .putBoolean("rootEnabled", s.rootEnabled)
             .putBoolean("aiEnabled", s.aiEnabled)
+            .putBoolean("onlineAiEnabled", s.onlineAiEnabled)
             .putBoolean("autoCheckUpdates", s.autoCheckUpdates)
             .putString("defaultArchiveFormat", s.defaultArchiveFormat)
             .putBoolean("gridView", s.gridView)
@@ -97,14 +114,17 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
-    /** Export only visual customization settings (no paths/root/privacy flags) for safe sharing! */
+    /** Export only visual customization settings (no paths/root/API keys) for safe sharing! */
     fun exportThemeJson(s: AppSettings): String {
         return JSONObject().apply {
             put("format", "x-archives-theme")
-            put("version", 1)
+            put("version", 2)
             put("themeMode", s.themeMode.name)
             put("accentHex", s.accentHex)
             put("glassStyle", s.glassStyle.name)
+            put("glassEffect", s.glassEffect.name)
+            put("glassTintHex", s.glassTintHex)
+            put("solidColorHex", s.solidColorHex)
             put("nameStyle", s.nameStyle.name)
             put("namePillAlpha", s.namePillAlpha.toDouble())
             put("namePillRadiusDp", s.namePillRadiusDp.toDouble())
@@ -123,6 +143,11 @@ class SettingsStore(context: Context) {
             put("fontChoice", s.fontChoice.name)
             put("fontScale", s.fontScale.toDouble())
             put("rowDensity", s.rowDensity.name)
+            put("itemGapDp", s.itemGapDp.toDouble())
+            put("gridColumns", s.gridColumns)
+            put("showStorageCard", s.showStorageCard)
+            put("compactTopBar", s.compactTopBar)
+            put("defaultStartTab", s.defaultStartTab.name)
             put("navBarStyle", s.navBarStyle.name)
         }.toString(2)
     }
@@ -146,6 +171,9 @@ class SettingsStore(context: Context) {
             themeMode = runCatching { AppThemeMode.valueOf(o.optString("themeMode", current.themeMode.name)) }.getOrDefault(current.themeMode),
             accentHex = o.optLong("accentHex", current.accentHex),
             glassStyle = runCatching { GlassStyle.valueOf(o.optString("glassStyle", current.glassStyle.name)) }.getOrDefault(current.glassStyle),
+            glassEffect = runCatching { GlassEffect.valueOf(o.optString("glassEffect", current.glassEffect.name)) }.getOrDefault(current.glassEffect),
+            glassTintHex = o.optLong("glassTintHex", current.glassTintHex),
+            solidColorHex = o.optLong("solidColorHex", current.solidColorHex),
             nameStyle = runCatching { NamePillStyle.valueOf(o.optString("nameStyle", current.nameStyle.name)) }.getOrDefault(current.nameStyle),
             namePillAlpha = o.optDouble("namePillAlpha", current.namePillAlpha.toDouble()).toFloat().coerceIn(0.04f, 0.45f),
             namePillRadiusDp = o.optDouble("namePillRadiusDp", current.namePillRadiusDp.toDouble()).toFloat().coerceIn(4f, 18f),
@@ -164,9 +192,18 @@ class SettingsStore(context: Context) {
             fontChoice = runCatching { FontChoice.valueOf(o.optString("fontChoice", current.fontChoice.name)) }.getOrDefault(current.fontChoice),
             fontScale = o.optDouble("fontScale", current.fontScale.toDouble()).toFloat().coerceIn(0.85f, 1.20f),
             rowDensity = runCatching { RowDensity.valueOf(o.optString("rowDensity", current.rowDensity.name)) }.getOrDefault(current.rowDensity),
+            itemGapDp = o.optDouble("itemGapDp", current.itemGapDp.toDouble()).toFloat().coerceIn(2f, 14f),
+            gridColumns = o.optInt("gridColumns", current.gridColumns).coerceIn(0, 4),
+            showStorageCard = o.optBoolean("showStorageCard", current.showStorageCard),
+            compactTopBar = o.optBoolean("compactTopBar", current.compactTopBar),
+            defaultStartTab = runCatching { MainNavTab.valueOf(o.optString("defaultStartTab", current.defaultStartTab.name)) }.getOrDefault(current.defaultStartTab),
             navBarStyle = runCatching { NavBarStyle.valueOf(o.optString("navBarStyle", current.navBarStyle.name)) }.getOrDefault(current.navBarStyle)
         )
     }
+
+    // Stored strictly on-device (never exported in theme files!)
+    fun getGeminiApiKey(): String = prefs.getString("gemini_api_key", "") ?: ""
+    fun setGeminiApiKey(key: String) { prefs.edit().putString("gemini_api_key", key.trim()).apply() }
 
     fun getFavorites(): Set<String> = prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
     fun setFavorites(set: Set<String>) { prefs.edit().putStringSet("favorites", set).apply() }

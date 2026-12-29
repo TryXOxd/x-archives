@@ -5,10 +5,11 @@ import java.io.File
 
 enum class AppThemeMode { DARK, LIGHT }
 enum class GlassStyle(val label: String) { ULTRA("Ultra"), FROSTED("Frosted"), SOLID("Solid") }
+enum class GlassEffect(val label: String) { CLEAR("Clear"), PRISM("Prism"), SATIN("Satin"), MIRROR("Mirror"), NEBULA("Neon Rim") }
 enum class NamePillStyle(val label: String) { PILL("Glass Pill"), TINTED("Color Tint"), BORDERED("Bordered"), MINIMAL("Minimal") }
 enum class IconPackStyle(val label: String) { REALISTIC_3D("Realistic 3D"), FROST_TILE("Frost Tile"), FLAT("Flat") }
 enum class FontChoice(val label: String) { SANS("Modern"), MONO("Tech Mono"), SERIF("Editorial") }
-enum class NavBarStyle(val label: String) { FLOATING_PILL("Floating Pill"), DOCKED("Docked Bar") }
+enum class NavBarStyle(val label: String) { FLOATING_PILL("Floating Pill"), DOCKED("Docked Bar"), COMPACT("Compact") }
 enum class RowDensity(val label: String, val vPadDp: Float) {
     COMPACT("Compact", 6f), BALANCED("Balanced", 9.5f), COZY("Cozy", 13.5f)
 }
@@ -55,6 +56,9 @@ data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentHex: Long = 0xFF00E5FF,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
+    val glassEffect: GlassEffect = GlassEffect.PRISM,
+    val glassTintHex: Long = 0x00000000L, // 0 = Auto Neutral
+    val solidColorHex: Long = 0xFF101522,
     val nameStyle: NamePillStyle = NamePillStyle.PILL,
     val namePillAlpha: Float = 0.14f,
     val namePillRadiusDp: Float = 9f,
@@ -74,6 +78,11 @@ data class AppSettings(
     val fontChoice: FontChoice = FontChoice.SANS,
     val fontScale: Float = 1.0f,
     val rowDensity: RowDensity = RowDensity.BALANCED,
+    val itemGapDp: Float = 5f,
+    val gridColumns: Int = 0, // 0=Auto, 2, 3, 4
+    val showStorageCard: Boolean = true,
+    val compactTopBar: Boolean = false,
+    val defaultStartTab: MainNavTab = MainNavTab.FILES,
     val navBarStyle: NavBarStyle = NavBarStyle.FLOATING_PILL,
     val highRefresh120Hz: Boolean = true,
     val showThumbnails: Boolean = true,
@@ -81,6 +90,7 @@ data class AppSettings(
     val showPermissions: Boolean = false,
     val rootEnabled: Boolean = false,
     val aiEnabled: Boolean = true,
+    val onlineAiEnabled: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val defaultArchiveFormat: String = "zip",
     val gridView: Boolean = false,
@@ -209,7 +219,8 @@ data class AiInsight(
     val body: String,
     val severity: String,
     val actionLabel: String? = null,
-    val actionType: String? = null
+    val actionType: String? = null,
+    val matchedFiles: List<File> = emptyList()
 )
 
 data class AiFileReport(

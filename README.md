@@ -1,20 +1,18 @@
-# X-ARCHIVES v4.2.0-pro ⚡
+# X-ARCHIVES v4.3.0-pro ⚡
 
-A **120 Hz, 100% free, ad-free, subscription-free** frosted-glass Android file manager, archive suite, Media Hub, background Music Player, MX-style PiP Video Player, document/HTML viewer & code editor built with **Kotlin + Jetpack Compose + Media3 ExoPlayer**.
+A **120 Hz, 100% free, ad-free, subscription-free** frosted-glass Android file manager, archive suite, Media Hub, Music Player with notification controls, MX-style PiP Video Player with floating in-app mini-player, crash-proof large-file viewer/editor & Smart Hindi/English AI file finder.
 
-## What's New in v4.2.0-pro
-- **Music Foreground Notification (`MediaSession` + `Notification.MediaStyle`)**: Album art, title, artist, Prev / Play-Pause / Next / Close controls on Notification Shade, Lockscreen & Bluetooth headsets (tap notification to jump back to player)
-- **Spotify / YouTube Music Inspired Music Player**: Dynamic album-art color aura, **Cover / Vinyl / Wave** modes, **Song / Queue / FX** pill tabs, real hardware **Equalizer & Bass Boost**, **Sleep Timer**, 3-state Repeat (`Off / All / One`), Like, Playlists, Share, Speed & upgraded **Floating Mini-Player** with live progress bar
-- **PiP + MX-Style Video Player**: Real Android **Picture-in-Picture (PiP)** button & auto-PiP on Home, left/right vertical swipe for **Brightness / Volume**, horizontal **Seek preview**, double-tap `±10s` / Play-Pause, Audio & Subtitle track selector + external `.srt/.vtt` loader, `0.25x–3x` speed, **A-B Loop**, Loop, **Night Filter**, Fit/Crop/Stretch & Playlist drawer
-- **Media Hub File Actions**: Long-press or `⋮` on any Song, Video, or Document to **Rename, Delete (Trash), Share, Details & SHA-256**, Tag, or Zip (`MediaScanner` sync)
-- **Dedicated Storage Detail Window (Largest First)**: Storage categories (**Videos, Photos, Audio, Archives, APKs, Documents, Other** + **All Largest Files**) open in a separate full-screen window sorted **Largest → Smallest** with rank badges (`#1`, `#2`…), `%` share bars, search & sort — completely decoupled from the Media tab
-- **New Default Wallpaper (`Sky Duo`)** + **Export / Import Theme** (`.json` file & copyable `XARCH:...` share code!)
-
-## Privacy
-`INTERNET` permission is used strictly to check `api.github.com` for new X-ARCHIVES release versions — zero ads, zero analytics, zero subscriptions, zero file uploads.
+## What's New in v4.3.0-pro
+- **Custom X App Icon**: Crisp adaptive + legacy launcher icons across all Android densities
+- **Seamless PiP (Zero Restart!) + YouTube-Style In-App Mini Video Player**: Persistent `VideoPlayerController` keeps the exact same `ExoPlayer` running across System PiP and Back-to-mini-player (draggable corner video window over your files)
+- **Compact Immersive Glass Video UI**: Hides phone status/navigation bars during playback, ultra-slim frosted-glass top pill & bottom dock with icon-only controls (`A-B Loop`, `Loop`, `Night`, `Speed`, `Aspect`)
+- **Smooth 120 FPS Media Animations**: Spring slide-up/scale/fade animations when launching players/viewers & switching Media Hub tabs
+- **Crash-Proof Large File Support**: **48 KB chunked paging** (`RandomAccessFile` + `LazyColumn`) & cross-chunk search in Code/Text Editor and streamed CSV/DOCX/MD/HTML viewers
+- **Solid Settings + Expanded Glass & Layout Studio**: Settings is strictly **Solid** for crystal-clear readability. Customization Studio adds **Glass Effects** (`Clear / Prism / Satin / Mirror / Neon Rim`), **Glass Tint Colors**, **Solid Panel Colors**, **Default Start Tab**, **Card Gap**, **Grid Columns**, **Compact Top Bar**, **Storage Card toggle** & **Compact Nav Bar**
+- **Smart Hindi / Hinglish / English AI + Optional Online Gemini**: Understands temporal/folder queries like *"mene kal konsi file download ki thi?"* returning **clickable file cards** instantly on-device, plus optional **Online AI (Gemini)** with your own API key (metadata only!)
 
 ## Download APK
-Grab **`X-ARCHIVES-v4.2.0-pro.apk`** from the **[Releases](../../releases)** page!
+Grab **`X-ARCHIVES-v4.3.0-pro.apk`** from the **[Releases](../../releases)** page!
 
 ---
-Created by **TryXOxd** • Version `4.2.0-pro`
+Created by **TryXOxd** • Version `4.3.0-pro`

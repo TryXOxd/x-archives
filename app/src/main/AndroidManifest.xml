@@ -26,6 +26,7 @@
     <application
         android:name=".XArchivesApplication"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"

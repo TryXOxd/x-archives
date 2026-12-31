@@ -1,19 +1,20 @@
-# X-ARCHIVES v5.0.0-liquid ⚡
+# X-ARCHIVES v5.1.0-secure ⚡
 
-A **120 Hz, 100% free, ad-free, subscription-free** Liquid Glass Android file manager, archive suite, Bento Storage Cockpit, Media Hub, Music Player with notification controls, MX-style PiP Video Player with floating in-app mini-player, **1 GB+ streaming code/HTML/text editor** & Smart Hindi/English AI file finder.
+A **120 Hz, 100% free, ad-free, subscription-free** Liquid Glass Android file manager, archive suite, Bento Storage Cockpit, Media Hub, Music/Video PiP players, **1 GB+ streaming code/HTML editor**, **SafetyLock APK scanner** & Smart Hindi/English AI file finder.
 
-## What's New in v5.0.0-liquid
-- **8 Distinct Liquid Glass Shaders**: Rebuilt `Canvas` optical glass engine — **Liquid Glass**, **Obsidian Mirror**, **Frost Bloom**, **Satin Waves**, **Neumorph**, **Bevel 3D**, **Outer Glow**, and **Aurora Blend** — plus **Edge Specular Flares**, **Inner Shadow Depth**, **Micro-Frost Grain**, **Living Shimmer Sweep**, **Liquid Press Bounce** & **Animation Intensity** (`Calm / Smooth / Liquid Max`)
-- **Enhanced 3D Liquid Glass App Icon**: Ruby-gold crystal **X** suspended inside smoked obsidian liquid glass across launcher mipmaps, adaptive icon, top-bar badge & website
-- **Animated 3-Tab Sliding Liquid-Pill Nav**: Spring-gliding glass capsule across **Files · Storage · Media** with icon bounce
-- **Cleaner Files Tab**: Internal Storage card removed from Files for a clutter-free file explorer
-- **Dedicated Full-Screen `TrashWindow`**: Moved Trash to Top Bar (with badge) & More menu — **tap any trashed file to preview/open directly**, multi-select, Select All, Restore Selected, Delete Forever, Restore All & Empty
-- **Bento Liquid-Glass Storage Cockpit + Clean Celebration**: Animated dual-ring concentric gauge, segmented bar, 2-column Bento category grid, Space Hogs strip & swirling vortex / shockwave / rising-bubbles celebration when cleaning Cache or Duplicates
-- **1 GB+ Strong Streaming Code / HTML / Text Editor**: UTF-8 boundary-safe **64 KB sliding windows**, always-editable **256 KB buffered splice save**, cross-GB streaming search with `%` progress & cancel, Jump-to-Page/`%`, snippets bar & **HTML Live Preview**
+## What's New in v5.1.0-secure
+- **Permanent RSA-4096 Release Key (No More Uninstalls on Future Updates!)**: Signed with one permanent official certificate (`CN=X-ARCHIVES, O=TryXOxD (Aditya Burbande)`, valid until **2051**) using **APK Signature Scheme v1 + v2 + v3**. Every future update installs smoothly **right over your existing app** keeping themes, liked songs, playlists & settings intact! *(Upgrading from `v5.0.0-liquid` or earlier needs **one final reinstall** because older CI builds used ephemeral debug keys.)*
+- **Built-In SafetyLock Pre-Install APK Scanner**: Tapping any `.apk` file inside X-ARCHIVES scans full-file SHA-256, signing certificate, **update compatibility** (`Seamless Update ✓` vs `Different Signing Key`), dangerous permissions risk score (`0–100`), DEX count & embedded assets before install.
+- **Settings → Security & Verification**: View & copy X-ARCHIVES's own live certificate fingerprint anytime to verify authenticity.
+- **HTTPS-Only Hardening**: `android:usesCleartextTraffic="false"` enforced app-wide.
+
+## Official Verification Fingerprint
+- **Permanent Signing Cert SHA-256**: `73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0`
+- **Why Chrome / Play Protect shows warnings**: Android warns *"File might be harmful"* on every sideloaded APK downloaded outside Google Play (especially file managers requesting All Files Access). Verify the SHA-256 on GitHub Releases, then tap **Download anyway** / **More details → Install anyway**.
 
 ## Official Website & Download APK
 - **Website (Live UI + Direct Download + All Versions)**: [tryxoxd.github.io/x-archives](https://tryxoxd.github.io/x-archives/)
 - **Direct APK Releases**: **[Releases](../../releases)** page!
 
 ---
-Created by **TryXOxD (Aditya Burbande)** • Version `5.0.0-liquid`
+Created by **TryXOxD (Aditya Burbande)** • Version `5.1.0-secure`

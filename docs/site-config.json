@@ -6,13 +6,13 @@
   "siteUrl": "https://tryxoxd.github.io/x-archives/",
   "announcement": {
     "enabled": true,
-    "badge": "v5.0",
-    "text": "v5.0.0-liquid is live — 8 Liquid Glass shaders, 3D glass X icon, Bento Storage + Clean celebration, TrashWindow preview & 1 GB+ editor!"
+    "badge": "v5.1",
+    "text": "v5.1.0-secure is live — Permanent RSA-4096 release key (no more uninstalls on future updates!) + SafetyLock APK scanner!"
   },
   "hero": {
-    "eyebrow": "100% Free • Zero Ads • Zero Subscriptions • 120 Hz",
+    "eyebrow": "100% Free • Zero Ads • Signed Release Key • 120 Hz",
     "title": "The Liquid-Glass File Manager Built Without Limits.",
-    "subtitle": "8 optical Liquid Glass shaders, animated sliding-pill nav, Bento Storage Cockpit with celebration animations, TrashWindow file preview, Media Hub, Music/Video PiP players, 1 GB+ streaming code editor & Hindi/English AI — free forever."
+    "subtitle": "8 optical Liquid Glass shaders, SafetyLock pre-install APK scanner, permanent RSA-4096 seamless updates, Bento Storage Cockpit, TrashWindow preview, Media Hub, Music/Video PiP players, 1 GB+ streaming code editor & Hindi/English AI."
   },
-  "creatorBio": "Built independently by TryXOxD (Aditya Burbande) with one goal: give Android users a faster, cleaner, insanely customizable Liquid-Glass file manager & media powerhouse — with zero ads, zero paywalls, and full respect for privacy."
+  "creatorBio": "Built independently by TryXOxD (Aditya Burbande) with one goal: give Android users a faster, cleaner, insanely customizable Liquid-Glass file manager & media powerhouse — signed with a permanent release key, zero ads, zero paywalls, and full respect for privacy."
 }

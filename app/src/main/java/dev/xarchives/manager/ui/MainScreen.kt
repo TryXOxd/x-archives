@@ -199,6 +199,7 @@ fun XArchivesRootScreen(
     var showCompress by remember { mutableStateOf(false) }
     var showTagFor by remember { mutableStateOf<List<String>?>(null) }
     var apkInfoDlg by remember { mutableStateOf<Pair<File, ApkInfo>?>(null) }
+    var apkSafetyReport by remember { mutableStateOf<ApkSafetyReport?>(null) }
     var fileInfoDlg by remember { mutableStateOf<Triple<FileEntry, String, String>?>(null) }
     var aiReportDlg by remember { mutableStateOf<AiFileReport?>(null) }
 
@@ -286,7 +287,13 @@ fun XArchivesRootScreen(
             ext in CODE_EXTS -> activeViewer = ActiveViewer.Code(entry.file)
             ext == "apk" -> {
                 val info = fileEngine.inspectApk(entry.file)
-                if (info != null) apkInfoDlg = entry.file to info else toast("Cannot read APK")
+                if (info != null) {
+                    apkSafetyReport = null
+                    apkInfoDlg = entry.file to info
+                    scope.launch {
+                        apkSafetyReport = SafetyScanner.scanApk(context, entry.file, info)
+                    }
+                } else toast("Cannot read APK")
             }
             else -> {
                 runCatching {
@@ -1083,7 +1090,21 @@ fun XArchivesRootScreen(
             }) { showCompress = false }
         }
         showTagFor?.let { paths -> TagColorDialog(tokens, { color -> val map = store.getTags().toMutableMap(); paths.forEach { if (color == null) map.remove(it) else map[it] = color }; store.setTags(map); selectedPaths = emptySet(); reload() }) { showTagFor = null } }
-        apkInfoDlg?.let { (file, info) -> ApkInspectorDialog(info, tokens, { installApk(file) }, { scope.launch { aiReportDlg = aiEngine.analyzeFile(file) } }) { apkInfoDlg = null } }
+        apkInfoDlg?.let { (file, info) ->
+            val clipboardMgr = androidx.compose.ui.platform.LocalClipboardManager.current
+            ApkInspectorDialog(
+                info = info,
+                safetyReport = apkSafetyReport,
+                tokens = tokens,
+                onInstall = { installApk(file) },
+                onAiCheck = { scope.launch { aiReportDlg = aiEngine.analyzeFile(file) } },
+                onCopySha = { sha ->
+                    clipboardMgr.setText(androidx.compose.ui.text.AnnotatedString(sha))
+                    toast("APK SHA-256 copied!")
+                },
+                onDismiss = { apkInfoDlg = null; apkSafetyReport = null }
+            )
+        }
         fileInfoDlg?.let { (entry, sha, md5) -> FileInfoDialog(entry, sha, md5, tokens) { fileInfoDlg = null } }
         aiReportDlg?.let { report -> AiReportDialog(report, tokens) { aiReportDlg = null } }
 

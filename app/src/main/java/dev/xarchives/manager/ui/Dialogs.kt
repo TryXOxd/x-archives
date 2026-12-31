@@ -384,29 +384,146 @@ fun CodeEditorDialog(file: File, tokens: GlassTokens, onSave: (String) -> Unit, 
 }
 
 @Composable
-fun ApkInspectorDialog(info: ApkInfo, tokens: GlassTokens, onInstall: () -> Unit, onAiCheck: () -> Unit, onDismiss: () -> Unit) {
+fun ApkInspectorDialog(
+    info: ApkInfo,
+    safetyReport: dev.xarchives.manager.core.ApkSafetyReport?,
+    tokens: GlassTokens,
+    onInstall: () -> Unit,
+    onAiCheck: () -> Unit,
+    onCopySha: (String) -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    val verdictColor = when (safetyReport?.verdict) {
+        dev.xarchives.manager.core.SafetyVerdict.SAFE -> tokens.ok
+        dev.xarchives.manager.core.SafetyVerdict.CAUTION -> tokens.warn
+        dev.xarchives.manager.core.SafetyVerdict.HIGH_RISK -> tokens.danger
+        null -> tokens.accent
+    }
+    val compatColor = when (safetyReport?.updateCompat) {
+        dev.xarchives.manager.core.UpdateCompat.SEAMLESS_UPDATE -> tokens.ok
+        dev.xarchives.manager.core.UpdateCompat.SIGNATURE_MISMATCH,
+        dev.xarchives.manager.core.UpdateCompat.DOWNGRADE -> tokens.danger
+        else -> tokens.accent
+    }
+
     Dialog(onDismissRequest = onDismiss) {
-        GlassCard(tokens = tokens, popup = true, radius = 26.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(tokens = tokens, forceSolid = true, radius = 26.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(info.appName, color = tokens.textMain, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                Text(info.packageName, color = tokens.accent, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                // Header with SafetyLock Shield Badge
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(verdictColor.copy(alpha = 0.20f)).border(1.dp, verdictColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (safetyReport == null) {
+                            CircularProgressIndicator(color = tokens.accent, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
+                        } else {
+                            Icon(
+                                when (safetyReport.verdict) {
+                                    dev.xarchives.manager.core.SafetyVerdict.SAFE -> Icons.Rounded.VerifiedUser
+                                    dev.xarchives.manager.core.SafetyVerdict.CAUTION -> Icons.Rounded.GppMaybe
+                                    dev.xarchives.manager.core.SafetyVerdict.HIGH_RISK -> Icons.Rounded.GppBad
+                                },
+                                "SafetyLock", tint = verdictColor, modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(info.appName, color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(info.packageName, color = tokens.accent, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                // SafetyLock Verdict Pill
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(verdictColor.copy(alpha = 0.14f))
+                        .border(1.dp, verdictColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        if (safetyReport == null) "SafetyLock Scanning APK…" else "SafetyLock • ${safetyReport.verdict.label}",
+                        color = verdictColor, fontWeight = FontWeight.Black, fontSize = 11.sp
+                    )
+                    if (safetyReport != null) {
+                        Text("Risk ${safetyReport.riskScore}/100", color = verdictColor, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatBox("Version", "${info.versionName} (${info.versionCode})", tokens, Modifier.weight(1f))
                     StatBox("SDK", "${info.minSdk} → ${info.targetSdk}", tokens, Modifier.weight(1f))
                 }
-                Text("Permissions (${info.permissions.size})", color = tokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (info.permissions.isEmpty()) Text("No special permissions declared", color = tokens.ok, fontSize = 11.sp)
-                    info.permissions.take(12).forEach { p ->
-                        Text(p.substringAfterLast('.'), color = tokens.textMain, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+
+                if (safetyReport != null) {
+                    // Update Compatibility Check (No Uninstall Needed!)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(compatColor.copy(alpha = 0.11f)).border(1.dp, compatColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("UPDATE COMPATIBILITY", color = compatColor, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                        Text(safetyReport.updateCompat.label, color = tokens.textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
+
+                    // Signing Certificate & DEX stats
+                    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("CERTIFICATE (${safetyReport.dexCount} DEX • ${safetyReport.nativeLibCount} libs)", color = tokens.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                        Text(
+                            if (safetyReport.isOfficialXArchives) "Official X-ARCHIVES Release Key ✓" else safetyReport.certSubject,
+                            color = if (safetyReport.isOfficialXArchives) tokens.ok else if (safetyReport.isDebugCert) tokens.warn else tokens.textMain,
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "Cert: ${safetyReport.certSha256.take(24)}…",
+                            color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp
+                        )
+                    }
+
+                    // SHA-256 tap to copy
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).clickable { onCopySha(safetyReport.apkSha256) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("APK SHA-256 (Tap to copy)", color = tokens.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                            Text(safetyReport.apkSha256.take(36) + "…", color = tokens.textMain, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                        }
+                        Icon(Icons.Rounded.ContentCopy, "Copy SHA-256", tint = tokens.accent, modifier = Modifier.size(16.dp))
+                    }
+
+                    if (safetyReport.notes.isNotEmpty()) {
+                        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            safetyReport.notes.forEach { n ->
+                                Text("• $n", color = tokens.textMain, fontSize = 11.sp, lineHeight = 15.sp)
+                            }
+                        }
+                    }
+
+                    if (safetyReport.flaggedPermissions.isNotEmpty()) {
+                        Text("Flagged Permissions (${safetyReport.flaggedPermissions.size})", color = tokens.warn, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tokens.glassSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            safetyReport.flaggedPermissions.forEach { (perm, reason) ->
+                                Text("$perm — $reason", color = tokens.textMain, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                } else {
+                    Text("Checking signature, update compatibility, permissions & SHA-256 locally…", color = tokens.textMuted, fontSize = 11.sp)
                 }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { onDismiss(); onAiCheck() }, modifier = Modifier.weight(1f)) {
                         Text("AI Check", color = tokens.accent, fontWeight = FontWeight.Bold)
                     }
-                    AccentPillButton(tokens = tokens, onClick = { onDismiss(); onInstall() }, modifier = Modifier.weight(1.4f)) {
-                        Text("Install APK", color = tokens.onAccent, fontWeight = FontWeight.Bold)
+                    AccentPillButton(tokens = tokens, onClick = { onDismiss(); onInstall() }, modifier = Modifier.weight(1.5f)) {
+                        Text(
+                            if (safetyReport?.verdict == dev.xarchives.manager.core.SafetyVerdict.HIGH_RISK) "Install Anyway" else "Install APK",
+                            color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp
+                        )
                     }
                 }
             }

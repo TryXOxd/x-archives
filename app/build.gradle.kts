@@ -11,12 +11,42 @@ android {
         applicationId = "dev.xarchives.manager"
         minSdk = 26
         targetSdk = 34
-        versionCode = 500
-        versionName = "5.0.0-liquid"
+        versionCode = 510
+        versionName = "5.1.0-secure"
+        buildConfigField(
+            "String",
+            "OFFICIAL_CERT_SHA256",
+            "\"73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0\""
+        )
 
         vectorDrawables {
             useSupportLibrary = true
         }
+    }
+
+    val ksPath = System.getenv("KEYSTORE_PATH")
+    val ksPass = System.getenv("KEYSTORE_PASSWORD")
+    val kAlias = System.getenv("KEY_ALIAS")
+    val kPass = System.getenv("KEY_PASSWORD")
+    val hasReleaseKey = !ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() &&
+        !kAlias.isNullOrBlank() && !kPass.isNullOrBlank() && file(ksPath).exists()
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(ksPath!!)
+                storePassword = ksPass
+                keyAlias = kAlias
+                keyPassword = kPass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
+    if (System.getenv("REQUIRE_RELEASE_SIGNING") == "true" && !hasReleaseKey) {
+        error("REQUIRE_RELEASE_SIGNING=true but release keystore env vars or file are missing!")
     }
 
     buildTypes {
@@ -28,7 +58,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isDebuggable = true

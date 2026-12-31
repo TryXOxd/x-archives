@@ -28,32 +28,66 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
-      - name: Build v5.0.0-liquid Release APK
+      - name: Decode permanent release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: KEYSTORE_B64 secret is missing!"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/xarchives-release.jks"
+          chmod 600 "$RUNNER_TEMP/xarchives-release.jks"
+      - name: Build v5.1.0-secure Signed Release APK
+        env:
+          REQUIRE_RELEASE_SIGNING: "true"
+          KEYSTORE_PATH: ${{ runner.temp }}/xarchives-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
-      - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v5.0.0-liquid.apk
+      - name: Verify APK signature & permanent cert SHA-256
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/sig.txt
+          grep -qi "73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0" /tmp/sig.txt || {
+            echo "ERROR: APK certificate fingerprint mismatch!"
+            exit 1
+          }
+          echo "VERIFIED permanent TryXOxD (Aditya Burbande) release certificate!"
+      - name: Rename APK & compute checksum
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v5.1.0-secure.apk
+          sha256sum X-ARCHIVES-v5.1.0-secure.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: X-ARCHIVES-v5.0.0-liquid-apk
-          path: X-ARCHIVES-v5.0.0-liquid.apk
-      - name: Publish GitHub Release v5.0.0-liquid
+          name: X-ARCHIVES-v5.1.0-secure-apk
+          path: X-ARCHIVES-v5.1.0-secure.apk
+      - name: Publish GitHub Release v5.1.0-secure
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v5.0.0-liquid >/dev/null 2>&1; then
-            gh release upload v5.0.0-liquid X-ARCHIVES-v5.0.0-liquid.apk --clobber
+          APK_SHA=$(sha256sum X-ARCHIVES-v5.1.0-secure.apk | awk '{print $1}')
+          if gh release view v5.1.0-secure >/dev/null 2>&1; then
+            gh release upload v5.1.0-secure X-ARCHIVES-v5.1.0-secure.apk --clobber
           else
-            gh release create v5.0.0-liquid X-ARCHIVES-v5.0.0-liquid.apk \
-              --title "X-ARCHIVES v5.0.0-liquid (Liquid Glass + Bento Storage + 1GB+ Editor + TrashWindow)" \
-              --notes "Flagship visual & power overhaul — **X-ARCHIVES v5.0.0-liquid**!
+            gh release create v5.1.0-secure X-ARCHIVES-v5.1.0-secure.apk \
+              --title "X-ARCHIVES v5.1.0-secure (Permanent Release Key + SafetyLock APK Scanner)" \
+              --notes "Security & seamless-update release — **X-ARCHIVES v5.1.0-secure**!
 
-          ### What's New in v5.0.0-liquid
-          - **8 Distinct Liquid Glass Shaders**: Completely rebuilt \`Canvas\` glass engine featuring **Liquid Glass**, **Obsidian Mirror** (diagonal split + 4 edge flares), **Frost Bloom**, **Satin Waves**, **Neumorph**, **Bevel 3D**, **Outer Glow**, and **Aurora Blend** — applied across every file card, popup & sheet! Plus toggles for **Edge Specular Flares**, **Inner Shadow Depth**, **Micro-Frost Grain**, **Living Shimmer Sweep**, **Liquid Press Bounce** & **Animation Intensity** (\`Calm / Smooth / Liquid Max\`)
-          - **Enhanced 3D Liquid Glass App Icon**: Ruby-gold crystal **X** suspended in smoked obsidian liquid glass across launcher mipmaps (\`mdpi\`–\`xxxhdpi\`), adaptive icon, top-bar logo & Version screen
-          - **Clean 3-Tab Animated Sliding Liquid-Pill Bottom Bar**: Smooth spring-driven capsule glides across **Files · Storage · Media** with icon bounce!
-          - **Cleaner Files Tab**: Removed the Internal Storage box from the Files tab so your folders breathe
-          - **Dedicated Full-Screen TrashWindow**: Moved Trash to the Top Bar (with live count badge) + More menu. **Tap any trashed file to preview/open it directly**, multi-select (checkbox or long-press), Select All, Restore Selected, Delete Forever (with confirm), Restore All & Empty Trash!
-          - **Flagship Bento Liquid-Glass Storage Cockpit + Clean Celebration**: Animated dual-ring concentric gauge, segmented proportion bar, 2-column Bento category grid, horizontal Space Hogs showcase strip, and a **swirling vortex + shockwave + rising bubbles + odometer counter + checkmark burst** animation when cleaning Cache or Duplicates!
-          - **1 GB+ Strong Streaming Code / HTML / Text Editor**: UTF-8 boundary-safe **64 KB sliding windows**, always-editable **256 KB buffered splice save**, cross-GB streaming search with \`%\` progress & cancel, Jump-to-Page/\`%\`, coding snippets bar & **HTML Live Preview** button!"
+          ### What's New in v5.1.0-secure
+          - **Permanent Release Signing Key (No More Uninstalls on Future Updates!)**: Switched from ephemeral CI debug keys to a permanent **RSA-4096** release certificate (\`CN=X-ARCHIVES, O=TryXOxD (Aditya Burbande)\`, valid until **2051**), signed with **APK Signature Scheme v1 + v2 + v3**. Once installed, **every future update installs right over your existing app** keeping themes, liked songs, playlists & settings intact! *(Note: Upgrading from \`v5.0.0-liquid\` or earlier needs ONE final reinstall because those older CI builds had random debug keys.)*
+          - **Built-In SafetyLock Pre-Install APK Scanner**: Tapping any \`.apk\` inside X-ARCHIVES now runs a full **SafetyLock Scan** before install — full-file SHA-256 hash, signing cert & debug-key check, **update compatibility check** (\`Seamless Update ✓\` vs \`Uninstall First\`), dangerous-permissions risk score (\`0–100\`), and DEX/embedded-binary archive inspection!
+          - **App Security & Verification Screen**: Check X-ARCHIVES's own live signing certificate fingerprint inside **Settings → Security & Verification** anytime.
+          - **HTTPS-Only Hardening**: \`usesCleartextTraffic=\"false\"\` enforced across the entire app.
+
+          ### Official Verification
+          - **APK SHA-256**: \`$APK_SHA\`
+          - **Permanent Cert SHA-256**: \`73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0\`
+          - **Note on Browser/Play Protect Warnings**: Android shows a generic *\"File might be harmful\"* warning on sideloaded APKs outside Google Play (especially file managers with All Files Access). Verify the SHA-256 above, then tap **Download anyway** / **More details → Install anyway**."
           fi
+      - name: Cleanup temp keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/xarchives-release.jks" /tmp/sig.txt

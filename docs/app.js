@@ -2,16 +2,31 @@
   const REPO = "TryXOxd/x-archives";
   const FALLBACK_RELEASES = [
     {
+      tag_name: "v5.1.0-secure",
+      name: "X-ARCHIVES v5.1.0-secure (Permanent Release Key + SafetyLock APK Scanner)",
+      published_at: "2026-12-31T08:00:00Z",
+      html_url: "https://github.com/TryXOxd/x-archives/releases/tag/v5.1.0-secure",
+      body: "• Permanent RSA-4096 Release Key (TryXOxD / Aditya Burbande, valid until 2051, v1+v2+v3 signing) — future updates install directly without uninstalling!\n• Built-in SafetyLock Pre-Install APK Scanner: full SHA-256, cert check, update compatibility, permission risk score & DEX scan\n• Settings → Security & Verification page with live cert fingerprint check\n• HTTPS-only enforcement (usesCleartextTraffic=false)",
+      assets: [
+        {
+          name: "X-ARCHIVES-v5.1.0-secure.apk",
+          size: 14950000,
+          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.1.0-secure/X-ARCHIVES-v5.1.0-secure.apk"
+        }
+      ]
+    },
+    {
       tag_name: "v5.0.0-liquid",
       name: "X-ARCHIVES v5.0.0-liquid (Liquid Glass + Bento Storage + 1GB+ Editor + TrashWindow)",
-      published_at: "2026-12-31T04:00:00Z",
+      published_at: "2026-12-31T04:10:33Z",
       html_url: "https://github.com/TryXOxd/x-archives/releases/tag/v5.0.0-liquid",
       body: "• 8 distinct optical Liquid Glass shaders (Liquid Glass, Obsidian Mirror, Frost Bloom, Satin Waves, Neumorph, Bevel 3D, Outer Glow, Aurora Blend) + flares, grain, inner shadow, shimmer & press bounce\n• Enhanced 3D Liquid Glass X app icon across launcher, top bar & website\n• Animated 3-tab sliding Liquid-Pill bottom nav + Internal Storage card removed from Files tab\n• Dedicated TrashWindow: tap trashed files to preview directly, multi-select, Restore Selected, Delete Forever, Restore All & Empty\n• Bento Liquid-Glass Storage Cockpit + swirling vortex, shockwave, bubbles & checkmark burst clean celebration\n• 1 GB+ strong streaming Code/HTML/Text Editor (64 KB UTF-8 safe windows, 256 KB buffered splice save, HTML Live Preview)",
       assets: [
         {
           name: "X-ARCHIVES-v5.0.0-liquid.apk",
-          size: 14600000,
-          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.0.0-liquid/X-ARCHIVES-v5.0.0-liquid.apk"
+          size: 14906438,
+          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.0.0-liquid/X-ARCHIVES-v5.0.0-liquid.apk",
+          digest: "sha256:7f9b95a3ad8fad3c40b169f8602aec3faaf2bdf1b2d7a741916ee14e53793a02"
         }
       ]
     },

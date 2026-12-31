@@ -64,7 +64,7 @@ private val SOLID_PANEL_SWATCHES = listOf(
 )
 
 private enum class SettingsSubPage {
-    MENU, CUSTOMIZE, FILE_OPTIONS, ROOT, UPDATES, VERSION, CHANGELOG, ABOUT, PRIVACY
+    MENU, CUSTOMIZE, FILE_OPTIONS, ROOT, SECURITY, UPDATES, VERSION, CHANGELOG, ABOUT, PRIVACY
 }
 
 @Composable
@@ -126,6 +126,7 @@ fun SettingsDialog(
                             SettingsSubPage.MENU -> "Settings"
                             SettingsSubPage.FILE_OPTIONS -> "File Manager & AI"
                             SettingsSubPage.ROOT -> "Root Access (su)"
+                            SettingsSubPage.SECURITY -> "Security & Verification"
                             SettingsSubPage.UPDATES -> "Updates"
                             SettingsSubPage.VERSION -> "App Version"
                             SettingsSubPage.CHANGELOG -> "Changelog"
@@ -145,11 +146,12 @@ fun SettingsDialog(
                     SettingsSubPage.MENU -> {
                         SettingsMenuRow("Customization", "Glass Effects, Glass & Solid Colors, Layouts, Icons & Export", Icons.Rounded.Palette, tokens.accent, tokens) { page = SettingsSubPage.CUSTOMIZE }
                         SettingsMenuRow("File Manager, 120 Hz & AI", "Refresh rate, thumbnails, hidden files & Online AI key", Icons.Rounded.Tune, tokens.textMain, tokens) { page = SettingsSubPage.FILE_OPTIONS }
+                        SettingsMenuRow("Security & Verification", "SafetyLock • Official release key • Play Protect guide", Icons.Rounded.VerifiedUser, tokens.ok, tokens) { page = SettingsSubPage.SECURITY }
                         SettingsMenuRow("Root Access (su)", if (settings.rootEnabled) "Enabled (read-only /system)" else "Disabled — tap to configure", Icons.Rounded.Security, if (settings.rootEnabled) tokens.danger else tokens.warn, tokens) { page = SettingsSubPage.ROOT }
                         SettingsMenuRow("Updates", "Check GitHub Releases for new X-ARCHIVES APK", Icons.Rounded.SystemUpdate, tokens.ok, tokens) { page = SettingsSubPage.UPDATES }
                         SettingsMenuRow("App Version", "v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", Icons.Rounded.Verified, tokens.accent, tokens) { page = SettingsSubPage.VERSION }
                         SettingsMenuRow("Changelog", "See what's new in every release", Icons.Rounded.History, tokens.textMain, tokens) { page = SettingsSubPage.CHANGELOG }
-                        SettingsMenuRow("About & Creator", "TryXOxd • Privacy Policy • Free Forever", Icons.Rounded.Person, tokens.textMain, tokens) { page = SettingsSubPage.ABOUT }
+                        SettingsMenuRow("About & Creator", "TryXOxD (Aditya Burbande) • Privacy • Free Forever", Icons.Rounded.Person, tokens.textMain, tokens) { page = SettingsSubPage.ABOUT }
                     }
 
                     SettingsSubPage.FILE_OPTIONS -> {
@@ -198,6 +200,40 @@ fun SettingsDialog(
                             if (enable) showRootConfirm = true else onUpdate(settings.copy(rootEnabled = false))
                         }
                         InfoCard("Safety Note", "X-ARCHIVES only runs read-only directory listings under /system when Root mode is enabled to help prevent accidental system damage.", tokens)
+                    }
+
+                    SettingsSubPage.SECURITY -> {
+                        val selfSec = remember { dev.xarchives.manager.core.SafetyScanner.inspectSelf(context) }
+                        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                        InfoCard(
+                            if (selfSec.isOfficialReleaseKey) "Official Release Key Verified ✓" else if (selfSec.isDebugCert) "Debug Build Key" else "Custom / Unofficial Key",
+                            "Issuer: ${selfSec.certSubject}\nCert SHA-256:\n${selfSec.certSha256}\n\n" +
+                                if (selfSec.isOfficialReleaseKey) "Every future X-ARCHIVES release uses this exact permanent RSA-4096 key — updates install directly without uninstalling!"
+                                else "Install the official signed release from tryxoxd.github.io/x-archives for seamless updates.",
+                            tokens
+                        )
+                        AccentPillButton(
+                            tokens = tokens,
+                            onClick = {
+                                clip.setText(androidx.compose.ui.text.AnnotatedString(selfSec.certSha256))
+                                onToast("Certificate SHA-256 copied!")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, null, tint = tokens.onAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copy Certificate SHA-256", color = tokens.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        InfoCard(
+                            "SafetyLock Pre-Install Scanner",
+                            "Whenever you tap an .apk file inside X-ARCHIVES, SafetyLock scans its full SHA-256 hash, signing certificate, update compatibility (prevents uninstall conflicts!), dangerous permissions risk score & embedded assets before installation.",
+                            tokens
+                        )
+                        InfoCard(
+                            "Why Chrome / Play Protect Shows Warnings",
+                            "Android shows a generic \"File might be harmful\" warning for every APK downloaded outside Google Play — especially file managers needing All Files Access. No APK can bypass Play Protect directly. Always download only from tryxoxd.github.io/x-archives or GitHub Releases, verify the SHA-256, then tap Download anyway / More details → Install anyway.",
+                            tokens
+                        )
                     }
 
                     SettingsSubPage.UPDATES -> {
@@ -251,14 +287,14 @@ fun SettingsDialog(
                     }
 
                     SettingsSubPage.CHANGELOG -> {
-                        InfoCard("v5.0.0-liquid (Latest)", "• Liquid Glass Engine: 8 genuinely distinct shaders (Liquid Glass, Obsidian Mirror, Frost Bloom, Satin Waves, Neumorph, Bevel 3D, Outer Glow, Aurora Blend) + Edge Specular Flares, Inner Shadow, Micro-Frost Grain, Living Shimmer Sweep & Press Bounce\n• Enhanced 3D Liquid Glass App Icon (launcher + in-app top bar + Version card)\n• Clean 3-tab Animated Sliding Liquid-Pill Bottom Bar (Files • Storage • Media)\n• Internal Storage card removed from Files tab for a cleaner explorer\n• Trash moved to Top Bar (with badge) & More Menu with dedicated full-screen TrashWindow: tap to preview files directly from Trash, multi-select, Restore Selected, Delete Forever, Restore All & Empty\n• Flagship Bento Liquid-Glass Storage Cockpit: animated multi-ring concentric gauge, 2-column category Bento grid, Space Hogs strip & crazy liquid celebration animation when cleaning Cache/Duplicates\n• 1 GB+ Strong Streaming Code/HTML/Text Editor: UTF-8 safe 64 KB sliding windows, always-editable buffered 256 KB splice save, cross-GB search with progress/cancel, Jump-to-%/Page, coding snippets & HTML Live Preview", tokens)
+                        InfoCard("v5.1.0-secure (Latest)", "• Permanent RSA-4096 Release Key (TryXOxD / Aditya Burbande, valid until 2051, v1+v2+v3 signing) — future updates install directly right over your old version without uninstalling!\n• Built-in SafetyLock Pre-Install APK Scanner: full SHA-256, certificate verification, update compatibility check, dangerous permissions risk score & embedded asset scan\n• New Security & Verification page in Settings with live cert fingerprint check\n• HTTPS-only enforcement (usesCleartextTraffic=false)", tokens)
+                        InfoCard("v5.0.0-liquid", "• 8 Liquid Glass shaders, 3D glass X icon, 3-tab animated sliding Liquid-Pill nav, clean Files tab, dedicated TrashWindow with file preview & multi-select, Bento Storage Cockpit + Clean celebration & 1 GB+ streaming Code/HTML editor", tokens)
                         InfoCard("v4.3.0-pro", "• Custom X App Icon, Seamless PiP (zero restart), YouTube-style In-App Mini Video Player, compact immersive video UI, chunked large-file support & Hindi/English AI", tokens)
                         InfoCard("v4.2.0-pro", "• Background Music Notification (MediaStyle) + Spotify/YT-Music style Music Player & real EQ/BassBoost, MX video gestures, Storage Detail Window, Theme Export/Import", tokens)
-                        InfoCard("v4.1.0-pro", "• Update Checker popup, Media Hub tab, Top-bar AI, Settings menu & Customization Studio", tokens)
                     }
 
                     SettingsSubPage.ABOUT -> {
-                        InfoCard("Creator", "TryXOxd\nDesigned & crafted as a fast, free, ad-free, subscription-free Android file manager & media suite.", tokens)
+                        InfoCard("Creator", "TryXOxD (Aditya Burbande)\nDesigned & crafted as a fast, free, ad-free, subscription-free Android file manager & media suite.", tokens)
                         InfoCard("Free Forever Pledge", "No subscriptions. No ads. No tracking. Every theme, player, archive engine & tool is 100% free.", tokens)
                         SettingsMenuRow("Privacy Policy", "How X-ARCHIVES protects your files", Icons.Rounded.VerifiedUser, tokens.ok, tokens) { page = SettingsSubPage.PRIVACY }
                         TextButton(

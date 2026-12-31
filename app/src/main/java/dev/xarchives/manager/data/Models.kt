@@ -5,11 +5,20 @@ import java.io.File
 
 enum class AppThemeMode { DARK, LIGHT }
 enum class GlassStyle(val label: String) { ULTRA("Ultra"), FROSTED("Frosted"), SOLID("Solid") }
-enum class GlassEffect(val label: String) { CLEAR("Clear"), PRISM("Prism"), SATIN("Satin"), MIRROR("Mirror"), NEBULA("Neon Rim") }
+enum class GlassEffect(val label: String) {
+    LIQUID_CLEAR("Liquid Glass"),
+    SMOKED_MIRROR("Obsidian Mirror"),
+    FROSTED_BLOOM("Frost Bloom"),
+    SATIN_SILK("Satin Waves"),
+    NEUMORPHIC("Neumorph"),
+    BEVEL_3D("Bevel 3D"),
+    GLOW_AURA("Outer Glow"),
+    GRADIENT_PRISM("Aurora Blend")
+}
 enum class NamePillStyle(val label: String) { PILL("Glass Pill"), TINTED("Color Tint"), BORDERED("Bordered"), MINIMAL("Minimal") }
 enum class IconPackStyle(val label: String) { REALISTIC_3D("Realistic 3D"), FROST_TILE("Frost Tile"), FLAT("Flat") }
 enum class FontChoice(val label: String) { SANS("Modern"), MONO("Tech Mono"), SERIF("Editorial") }
-enum class NavBarStyle(val label: String) { FLOATING_PILL("Floating Pill"), DOCKED("Docked Bar"), COMPACT("Compact") }
+enum class NavBarStyle(val label: String) { FLOATING_PILL("Liquid Pill"), DOCKED("Docked Bar"), COMPACT("Compact") }
 enum class RowDensity(val label: String, val vPadDp: Float) {
     COMPACT("Compact", 6f), BALANCED("Balanced", 9.5f), COZY("Cozy", 13.5f)
 }
@@ -23,9 +32,9 @@ enum class FolderTint(val label: String, val top: Color?, val bottom: Color?, va
     ACCENT("Accent", null, null, null)
 }
 
-// Bottom Navigation: AI moved to compact top-bar icon; Media replaces it!
+// Bottom Navigation: Clean 3-tab Liquid Glass capsule (Trash moved to top bar + More menu!)
 enum class MainNavTab(val label: String) {
-    FILES("Files"), STORAGE("Storage"), MEDIA("Media"), TRASH("Trash")
+    FILES("Files"), STORAGE("Storage"), MEDIA("Media")
 }
 
 enum class MediaSection(val label: String) {
@@ -56,15 +65,21 @@ data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentHex: Long = 0xFF00E5FF,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
-    val glassEffect: GlassEffect = GlassEffect.PRISM,
+    val glassEffect: GlassEffect = GlassEffect.LIQUID_CLEAR,
     val glassTintHex: Long = 0x00000000L, // 0 = Auto Neutral
-    val solidColorHex: Long = 0xFF101522,
+    val solidColorHex: Long = 0xFF0E1320,
     val nameStyle: NamePillStyle = NamePillStyle.PILL,
     val namePillAlpha: Float = 0.14f,
     val namePillRadiusDp: Float = 9f,
-    val glassAlpha: Float = 0.28f,
-    val borderGlowAlpha: Float = 0.22f,
+    val glassAlpha: Float = 0.24f,
+    val borderGlowAlpha: Float = 0.26f,
     val cardShadow: Boolean = true,
+    val frostGrain: Boolean = false,
+    val edgeFlares: Boolean = true,
+    val innerShadow: Boolean = false,
+    val shimmerSweep: Boolean = true,
+    val pressBounce: Boolean = true,
+    val animIntensity: Int = 2, // 0=Calm, 1=Smooth, 2=Liquid Max
     val wallpaperId: String = "default_photo",
     val customWallpaperPath: String? = null,
     val wpBlurDp: Float = 4f,
@@ -74,13 +89,13 @@ data class AppSettings(
     val iconPack: IconPackStyle = IconPackStyle.REALISTIC_3D,
     val iconSizeDp: Float = 44f,
     val folderTint: FolderTint = FolderTint.AMBER,
-    val cornerRadiusDp: Float = 20f,
+    val cornerRadiusDp: Float = 22f,
     val fontChoice: FontChoice = FontChoice.SANS,
     val fontScale: Float = 1.0f,
     val rowDensity: RowDensity = RowDensity.BALANCED,
-    val itemGapDp: Float = 5f,
+    val itemGapDp: Float = 6f,
     val gridColumns: Int = 0, // 0=Auto, 2, 3, 4
-    val showStorageCard: Boolean = true,
+    val showStorageCard: Boolean = false,
     val compactTopBar: Boolean = false,
     val defaultStartTab: MainNavTab = MainNavTab.FILES,
     val navBarStyle: NavBarStyle = NavBarStyle.FLOATING_PILL,

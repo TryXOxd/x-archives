@@ -2,6 +2,20 @@
   const REPO = "TryXOxd/x-archives";
   const FALLBACK_RELEASES = [
     {
+      tag_name: "v5.0.0-liquid",
+      name: "X-ARCHIVES v5.0.0-liquid (Liquid Glass + Bento Storage + 1GB+ Editor + TrashWindow)",
+      published_at: "2026-12-31T04:00:00Z",
+      html_url: "https://github.com/TryXOxd/x-archives/releases/tag/v5.0.0-liquid",
+      body: "• 8 distinct optical Liquid Glass shaders (Liquid Glass, Obsidian Mirror, Frost Bloom, Satin Waves, Neumorph, Bevel 3D, Outer Glow, Aurora Blend) + flares, grain, inner shadow, shimmer & press bounce\n• Enhanced 3D Liquid Glass X app icon across launcher, top bar & website\n• Animated 3-tab sliding Liquid-Pill bottom nav + Internal Storage card removed from Files tab\n• Dedicated TrashWindow: tap trashed files to preview directly, multi-select, Restore Selected, Delete Forever, Restore All & Empty\n• Bento Liquid-Glass Storage Cockpit + swirling vortex, shockwave, bubbles & checkmark burst clean celebration\n• 1 GB+ strong streaming Code/HTML/Text Editor (64 KB UTF-8 safe windows, 256 KB buffered splice save, HTML Live Preview)",
+      assets: [
+        {
+          name: "X-ARCHIVES-v5.0.0-liquid.apk",
+          size: 14600000,
+          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.0.0-liquid/X-ARCHIVES-v5.0.0-liquid.apk"
+        }
+      ]
+    },
+    {
       tag_name: "v4.3.0-pro",
       name: "X-ARCHIVES v4.3.0-pro (Custom Icon + Seamless PiP + Mini Video + Hindi AI)",
       published_at: "2026-12-29T02:11:57Z",
@@ -109,21 +123,17 @@
     files: {
       title: "Internal",
       html: `
-        <div class="p-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div>
-              <div style="font-size:0.56rem;color:var(--muted);font-weight:800;letter-spacing:0.08em;">INTERNAL STORAGE</div>
-              <div class="mono" style="font-size:0.82rem;font-weight:900;">68.4 / 128 GB</div>
-            </div>
-            <div class="mono" style="color:var(--accent);font-weight:900;font-size:1.1rem;">53%</div>
-          </div>
-          <div class="p-bar"><i style="width:53%;"></i></div>
+        <div style="display:flex;gap:6px;overflow:hidden;margin-bottom:2px;">
+          <span style="padding:3px 10px;border-radius:99px;background:var(--accent);color:var(--on-accent);font-size:0.62rem;font-weight:900;">All</span>
+          <span style="padding:3px 10px;border-radius:99px;background:var(--glass-bg);border:1px solid var(--border);font-size:0.62rem;font-weight:800;">Videos</span>
+          <span style="padding:3px 10px;border-radius:99px;background:var(--glass-bg);border:1px solid var(--border);font-size:0.62rem;font-weight:800;">Archives</span>
+          <span style="padding:3px 10px;border-radius:99px;background:var(--glass-bg);border:1px solid var(--border);font-size:0.62rem;font-weight:800;">Docs</span>
         </div>
         <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#ffd166,#e8931a);">📁</div><div><div class="p-name-pill">Download</div><div class="p-sub">42 items • 2m ago</div></div></div>
-        <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#60c4ff,#1e7be0);">📦</div><div><div class="p-name-pill">Backup_v4.3.7z</div><div class="p-sub">418 MB • Archive</div></div></div>
+        <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#60c4ff,#1e7be0);">📦</div><div><div class="p-name-pill">Backup_v5.0.7z</div><div class="p-sub">418 MB • Archive</div></div></div>
         <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#ff6584,#dc2f55);">🎬</div><div><div class="p-name-pill">Movie_1080p.mkv</div><div class="p-sub">1.4 GB • PiP Ready</div></div></div>
-        <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#4ef2a6,#0ea366);">🤖</div><div><div class="p-name-pill">X-ARCHIVES.apk</div><div class="p-sub">13.9 MB • Verified</div></div></div>
-        <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#a78bfa,#6d28d9);">📄</div><div><div class="p-name-pill">index.html</div><div class="p-sub">Chunked Safe View</div></div></div>
+        <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#4ef2a6,#0ea366);">🤖</div><div><div class="p-name-pill">X-ARCHIVES.apk</div><div class="p-sub">v5.0.0-liquid • Verified</div></div></div>
+        <div class="p-row"><div class="p-ico" style="background:linear-gradient(135deg,#a78bfa,#6d28d9);">💻</div><div><div class="p-name-pill">server_log.html</div><div class="p-sub">1.1 GB • Live Edit Ready</div></div></div>
       `
     },
     storage: {

@@ -21,19 +21,38 @@ class SettingsStore(context: Context) {
             }
             ed.apply()
         }
+        // Safe migration for v5.0.0-liquid enum renames
+        val rawEffect = prefs.getString("glassEffect", "LIQUID_CLEAR") ?: "LIQUID_CLEAR"
+        val safeEffect = when (rawEffect) {
+            "CLEAR" -> GlassEffect.LIQUID_CLEAR
+            "PRISM" -> GlassEffect.GRADIENT_PRISM
+            "SATIN" -> GlassEffect.SATIN_SILK
+            "MIRROR" -> GlassEffect.SMOKED_MIRROR
+            "NEBULA" -> GlassEffect.GLOW_AURA
+            else -> runCatching { GlassEffect.valueOf(rawEffect) }.getOrDefault(GlassEffect.LIQUID_CLEAR)
+        }
+        val rawTab = prefs.getString("defaultStartTab", "FILES") ?: "FILES"
+        val safeTab = runCatching { MainNavTab.valueOf(rawTab) }.getOrDefault(MainNavTab.FILES)
+
         return AppSettings(
             themeMode = runCatching { AppThemeMode.valueOf(prefs.getString("themeMode", "DARK")!!) }.getOrDefault(AppThemeMode.DARK),
             accentHex = prefs.getLong("accentHex", 0xFF00E5FF),
             glassStyle = runCatching { GlassStyle.valueOf(prefs.getString("glassStyle", "FROSTED")!!) }.getOrDefault(GlassStyle.FROSTED),
-            glassEffect = runCatching { GlassEffect.valueOf(prefs.getString("glassEffect", "PRISM")!!) }.getOrDefault(GlassEffect.PRISM),
+            glassEffect = safeEffect,
             glassTintHex = prefs.getLong("glassTintHex", 0x00000000L),
-            solidColorHex = prefs.getLong("solidColorHex", 0xFF101522),
+            solidColorHex = prefs.getLong("solidColorHex", 0xFF0E1320),
             nameStyle = runCatching { NamePillStyle.valueOf(prefs.getString("nameStyle", "PILL")!!) }.getOrDefault(NamePillStyle.PILL),
             namePillAlpha = prefs.getFloat("namePillAlpha", 0.14f),
             namePillRadiusDp = prefs.getFloat("namePillRadiusDp", 9f),
-            glassAlpha = prefs.getFloat("glassAlpha", 0.28f),
-            borderGlowAlpha = prefs.getFloat("borderGlowAlpha", 0.22f),
+            glassAlpha = prefs.getFloat("glassAlpha", 0.24f),
+            borderGlowAlpha = prefs.getFloat("borderGlowAlpha", 0.26f),
             cardShadow = prefs.getBoolean("cardShadow", true),
+            frostGrain = prefs.getBoolean("frostGrain", false),
+            edgeFlares = prefs.getBoolean("edgeFlares", true),
+            innerShadow = prefs.getBoolean("innerShadow", false),
+            shimmerSweep = prefs.getBoolean("shimmerSweep", true),
+            pressBounce = prefs.getBoolean("pressBounce", true),
+            animIntensity = prefs.getInt("animIntensity", 2).coerceIn(0, 2),
             wallpaperId = prefs.getString("wallpaperId", "default_photo") ?: "default_photo",
             customWallpaperPath = prefs.getString("customWallpaperPath", null),
             wpBlurDp = prefs.getFloat("wpBlurDp", 4f),
@@ -43,15 +62,15 @@ class SettingsStore(context: Context) {
             iconPack = runCatching { IconPackStyle.valueOf(prefs.getString("iconPack", "REALISTIC_3D")!!) }.getOrDefault(IconPackStyle.REALISTIC_3D),
             iconSizeDp = prefs.getFloat("iconSizeDp", 44f),
             folderTint = runCatching { FolderTint.valueOf(prefs.getString("folderTint", "AMBER")!!) }.getOrDefault(FolderTint.AMBER),
-            cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 20f),
+            cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 22f),
             fontChoice = runCatching { FontChoice.valueOf(prefs.getString("fontChoice", "SANS")!!) }.getOrDefault(FontChoice.SANS),
             fontScale = prefs.getFloat("fontScale", 1.0f),
             rowDensity = runCatching { RowDensity.valueOf(prefs.getString("rowDensity", "BALANCED")!!) }.getOrDefault(RowDensity.BALANCED),
-            itemGapDp = prefs.getFloat("itemGapDp", 5f),
+            itemGapDp = prefs.getFloat("itemGapDp", 6f),
             gridColumns = prefs.getInt("gridColumns", 0),
-            showStorageCard = prefs.getBoolean("showStorageCard", true),
+            showStorageCard = false,
             compactTopBar = prefs.getBoolean("compactTopBar", false),
-            defaultStartTab = runCatching { MainNavTab.valueOf(prefs.getString("defaultStartTab", "FILES")!!) }.getOrDefault(MainNavTab.FILES),
+            defaultStartTab = safeTab,
             navBarStyle = runCatching { NavBarStyle.valueOf(prefs.getString("navBarStyle", "FLOATING_PILL")!!) }.getOrDefault(NavBarStyle.FLOATING_PILL),
             highRefresh120Hz = prefs.getBoolean("highRefresh120Hz", true),
             showThumbnails = prefs.getBoolean("showThumbnails", true),
@@ -81,6 +100,12 @@ class SettingsStore(context: Context) {
             .putFloat("glassAlpha", s.glassAlpha)
             .putFloat("borderGlowAlpha", s.borderGlowAlpha)
             .putBoolean("cardShadow", s.cardShadow)
+            .putBoolean("frostGrain", s.frostGrain)
+            .putBoolean("edgeFlares", s.edgeFlares)
+            .putBoolean("innerShadow", s.innerShadow)
+            .putBoolean("shimmerSweep", s.shimmerSweep)
+            .putBoolean("pressBounce", s.pressBounce)
+            .putInt("animIntensity", s.animIntensity)
             .putString("wallpaperId", s.wallpaperId)
             .putString("customWallpaperPath", s.customWallpaperPath)
             .putFloat("wpBlurDp", s.wpBlurDp)
@@ -96,7 +121,7 @@ class SettingsStore(context: Context) {
             .putString("rowDensity", s.rowDensity.name)
             .putFloat("itemGapDp", s.itemGapDp)
             .putInt("gridColumns", s.gridColumns)
-            .putBoolean("showStorageCard", s.showStorageCard)
+            .putBoolean("showStorageCard", false)
             .putBoolean("compactTopBar", s.compactTopBar)
             .putString("defaultStartTab", s.defaultStartTab.name)
             .putString("navBarStyle", s.navBarStyle.name)
@@ -118,7 +143,7 @@ class SettingsStore(context: Context) {
     fun exportThemeJson(s: AppSettings): String {
         return JSONObject().apply {
             put("format", "x-archives-theme")
-            put("version", 2)
+            put("version", 3)
             put("themeMode", s.themeMode.name)
             put("accentHex", s.accentHex)
             put("glassStyle", s.glassStyle.name)
@@ -131,6 +156,12 @@ class SettingsStore(context: Context) {
             put("glassAlpha", s.glassAlpha.toDouble())
             put("borderGlowAlpha", s.borderGlowAlpha.toDouble())
             put("cardShadow", s.cardShadow)
+            put("frostGrain", s.frostGrain)
+            put("edgeFlares", s.edgeFlares)
+            put("innerShadow", s.innerShadow)
+            put("shimmerSweep", s.shimmerSweep)
+            put("pressBounce", s.pressBounce)
+            put("animIntensity", s.animIntensity)
             put("wallpaperId", if (s.wallpaperId == "custom") "default_photo" else s.wallpaperId)
             put("wpBlurDp", s.wpBlurDp.toDouble())
             put("wpDim", s.wpDim.toDouble())
@@ -145,7 +176,6 @@ class SettingsStore(context: Context) {
             put("rowDensity", s.rowDensity.name)
             put("itemGapDp", s.itemGapDp.toDouble())
             put("gridColumns", s.gridColumns)
-            put("showStorageCard", s.showStorageCard)
             put("compactTopBar", s.compactTopBar)
             put("defaultStartTab", s.defaultStartTab.name)
             put("navBarStyle", s.navBarStyle.name)
@@ -167,19 +197,34 @@ class SettingsStore(context: Context) {
             error("Not an X-ARCHIVES theme file")
         }
         val safeWp = o.optString("wallpaperId", current.wallpaperId).let { if (it == "custom") current.wallpaperId else it }
+        val effName = o.optString("glassEffect", current.glassEffect.name)
+        val eff = when (effName) {
+            "CLEAR" -> GlassEffect.LIQUID_CLEAR
+            "PRISM" -> GlassEffect.GRADIENT_PRISM
+            "SATIN" -> GlassEffect.SATIN_SILK
+            "MIRROR" -> GlassEffect.SMOKED_MIRROR
+            "NEBULA" -> GlassEffect.GLOW_AURA
+            else -> runCatching { GlassEffect.valueOf(effName) }.getOrDefault(current.glassEffect)
+        }
         current.copy(
             themeMode = runCatching { AppThemeMode.valueOf(o.optString("themeMode", current.themeMode.name)) }.getOrDefault(current.themeMode),
             accentHex = o.optLong("accentHex", current.accentHex),
             glassStyle = runCatching { GlassStyle.valueOf(o.optString("glassStyle", current.glassStyle.name)) }.getOrDefault(current.glassStyle),
-            glassEffect = runCatching { GlassEffect.valueOf(o.optString("glassEffect", current.glassEffect.name)) }.getOrDefault(current.glassEffect),
+            glassEffect = eff,
             glassTintHex = o.optLong("glassTintHex", current.glassTintHex),
             solidColorHex = o.optLong("solidColorHex", current.solidColorHex),
             nameStyle = runCatching { NamePillStyle.valueOf(o.optString("nameStyle", current.nameStyle.name)) }.getOrDefault(current.nameStyle),
             namePillAlpha = o.optDouble("namePillAlpha", current.namePillAlpha.toDouble()).toFloat().coerceIn(0.04f, 0.45f),
             namePillRadiusDp = o.optDouble("namePillRadiusDp", current.namePillRadiusDp.toDouble()).toFloat().coerceIn(4f, 18f),
-            glassAlpha = o.optDouble("glassAlpha", current.glassAlpha.toDouble()).toFloat().coerceIn(0.10f, 0.78f),
-            borderGlowAlpha = o.optDouble("borderGlowAlpha", current.borderGlowAlpha.toDouble()).toFloat().coerceIn(0.05f, 0.60f),
+            glassAlpha = o.optDouble("glassAlpha", current.glassAlpha.toDouble()).toFloat().coerceIn(0.06f, 0.78f),
+            borderGlowAlpha = o.optDouble("borderGlowAlpha", current.borderGlowAlpha.toDouble()).toFloat().coerceIn(0.05f, 0.65f),
             cardShadow = o.optBoolean("cardShadow", current.cardShadow),
+            frostGrain = o.optBoolean("frostGrain", current.frostGrain),
+            edgeFlares = o.optBoolean("edgeFlares", current.edgeFlares),
+            innerShadow = o.optBoolean("innerShadow", current.innerShadow),
+            shimmerSweep = o.optBoolean("shimmerSweep", current.shimmerSweep),
+            pressBounce = o.optBoolean("pressBounce", current.pressBounce),
+            animIntensity = o.optInt("animIntensity", current.animIntensity).coerceIn(0, 2),
             wallpaperId = safeWp,
             wpBlurDp = o.optDouble("wpBlurDp", current.wpBlurDp.toDouble()).toFloat().coerceIn(0f, 30f),
             wpDim = o.optDouble("wpDim", current.wpDim.toDouble()).toFloat().coerceIn(0f, 0.80f),
@@ -188,20 +233,18 @@ class SettingsStore(context: Context) {
             iconPack = runCatching { IconPackStyle.valueOf(o.optString("iconPack", current.iconPack.name)) }.getOrDefault(current.iconPack),
             iconSizeDp = o.optDouble("iconSizeDp", current.iconSizeDp.toDouble()).toFloat().coerceIn(36f, 56f),
             folderTint = runCatching { FolderTint.valueOf(o.optString("folderTint", current.folderTint.name)) }.getOrDefault(current.folderTint),
-            cornerRadiusDp = o.optDouble("cornerRadiusDp", current.cornerRadiusDp.toDouble()).toFloat().coerceIn(8f, 30f),
+            cornerRadiusDp = o.optDouble("cornerRadiusDp", current.cornerRadiusDp.toDouble()).toFloat().coerceIn(8f, 32f),
             fontChoice = runCatching { FontChoice.valueOf(o.optString("fontChoice", current.fontChoice.name)) }.getOrDefault(current.fontChoice),
             fontScale = o.optDouble("fontScale", current.fontScale.toDouble()).toFloat().coerceIn(0.85f, 1.20f),
             rowDensity = runCatching { RowDensity.valueOf(o.optString("rowDensity", current.rowDensity.name)) }.getOrDefault(current.rowDensity),
             itemGapDp = o.optDouble("itemGapDp", current.itemGapDp.toDouble()).toFloat().coerceIn(2f, 14f),
             gridColumns = o.optInt("gridColumns", current.gridColumns).coerceIn(0, 4),
-            showStorageCard = o.optBoolean("showStorageCard", current.showStorageCard),
             compactTopBar = o.optBoolean("compactTopBar", current.compactTopBar),
             defaultStartTab = runCatching { MainNavTab.valueOf(o.optString("defaultStartTab", current.defaultStartTab.name)) }.getOrDefault(current.defaultStartTab),
             navBarStyle = runCatching { NavBarStyle.valueOf(o.optString("navBarStyle", current.navBarStyle.name)) }.getOrDefault(current.navBarStyle)
         )
     }
 
-    // Stored strictly on-device (never exported in theme files!)
     fun getGeminiApiKey(): String = prefs.getString("gemini_api_key", "") ?: ""
     fun setGeminiApiKey(key: String) { prefs.edit().putString("gemini_api_key", key.trim()).apply() }
 

@@ -11,8 +11,8 @@ android {
         applicationId = "dev.xarchives.manager"
         minSdk = 26
         targetSdk = 34
-        versionCode = 430
-        versionName = "4.3.0-pro"
+        versionCode = 500
+        versionName = "5.0.0-liquid"
 
         vectorDrawables {
             useSupportLibrary = true

@@ -237,9 +237,12 @@ fun SettingsDialog(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(tokens.radius)).background(tokens.glassSoft).border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radius)).padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(tokens.accent), contentAlignment = Alignment.Center) {
-                                Text("X", color = tokens.onAccent, fontSize = 32.sp, fontWeight = FontWeight.Black)
-                            }
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(id = dev.xarchives.manager.R.drawable.app_logo_badge),
+                                contentDescription = "X-ARCHIVES Liquid Glass Logo",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                            )
                             Text("X-ARCHIVES", color = tokens.textMain, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 2.sp)
                             Text("v${BuildConfig.VERSION_NAME}", color = tokens.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Text("Build ${BuildConfig.VERSION_CODE} • Android 8.0–15", color = tokens.textMuted, fontSize = 12.sp)
@@ -248,8 +251,9 @@ fun SettingsDialog(
                     }
 
                     SettingsSubPage.CHANGELOG -> {
-                        InfoCard("v4.3.0-pro (Latest)", "• Custom uploaded X App Icon (adaptive + legacy mipmaps)\n• Fixed Video PiP restart bug (single persistent ExoPlayer keeps exact timestamp!)\n• YouTube-style draggable In-App Mini Video Player on Back\n• Immersive Video Player: hides phone status/nav bars, compact frosted glass dock & icon-only controls\n• Crash-proof chunked Large File support (48 KB paging) in Code/Text Editor & HTML/CSV/MD viewers\n• Smooth 120 FPS animations when opening Media players/viewers & switching sections\n• Solid high-contrast Settings tab + Expanded Glass Effects (Clear/Prism/Satin/Mirror/Neon Rim), Glass Tint Colors, Solid Panel Colors & Layout Studio\n• Smart Hindi / Hinglish / English AI file search (e.g. \"kal download hui file\") + optional Online Gemini API mode", tokens)
-                        InfoCard("v4.2.0-pro", "• Background Music Notification (MediaStyle) + Spotify/YT-Music style Music Player & real EQ/BassBoost\n• Video PiP & MX gestures, Media Hub actions, Separate Storage Detail Window, Sky Duo default wallpaper, Theme Export/Import", tokens)
+                        InfoCard("v5.0.0-liquid (Latest)", "• Liquid Glass Engine: 8 genuinely distinct shaders (Liquid Glass, Obsidian Mirror, Frost Bloom, Satin Waves, Neumorph, Bevel 3D, Outer Glow, Aurora Blend) + Edge Specular Flares, Inner Shadow, Micro-Frost Grain, Living Shimmer Sweep & Press Bounce\n• Enhanced 3D Liquid Glass App Icon (launcher + in-app top bar + Version card)\n• Clean 3-tab Animated Sliding Liquid-Pill Bottom Bar (Files • Storage • Media)\n• Internal Storage card removed from Files tab for a cleaner explorer\n• Trash moved to Top Bar (with badge) & More Menu with dedicated full-screen TrashWindow: tap to preview files directly from Trash, multi-select, Restore Selected, Delete Forever, Restore All & Empty\n• Flagship Bento Liquid-Glass Storage Cockpit: animated multi-ring concentric gauge, 2-column category Bento grid, Space Hogs strip & crazy liquid celebration animation when cleaning Cache/Duplicates\n• 1 GB+ Strong Streaming Code/HTML/Text Editor: UTF-8 safe 64 KB sliding windows, always-editable buffered 256 KB splice save, cross-GB search with progress/cancel, Jump-to-%/Page, coding snippets & HTML Live Preview", tokens)
+                        InfoCard("v4.3.0-pro", "• Custom X App Icon, Seamless PiP (zero restart), YouTube-style In-App Mini Video Player, compact immersive video UI, chunked large-file support & Hindi/English AI", tokens)
+                        InfoCard("v4.2.0-pro", "• Background Music Notification (MediaStyle) + Spotify/YT-Music style Music Player & real EQ/BassBoost, MX video gestures, Storage Detail Window, Theme Export/Import", tokens)
                         InfoCard("v4.1.0-pro", "• Update Checker popup, Media Hub tab, Top-bar AI, Settings menu & Customization Studio", tokens)
                     }
 
@@ -391,12 +395,21 @@ private fun CustomizationStudioWindow(
                     LabeledSlider("Blue (B)", "${(bVal * 255).toInt()}", bVal, 0f..1f, tokens) { applyRgb(rVal, gVal, it) }
                 }
 
-                StudioSection("Glass Engine (Effects & Colors)", tokens) {
+                StudioSection("Liquid Glass Engine & Optics", tokens) {
                     SectionLbl("GLASS STYLE", tokens)
                     ChipRow(GlassStyle.entries.map { it to it.label }, settings.glassStyle, tokens) { onUpdate(settings.copy(glassStyle = it)) }
-                    SectionLbl("GLASS EFFECT SHADER", tokens)
-                    ChipRow(GlassEffect.entries.take(3).map { it to it.label }, settings.glassEffect, tokens) { onUpdate(settings.copy(glassEffect = it)) }
-                    ChipRow(GlassEffect.entries.drop(3).map { it to it.label }, settings.glassEffect, tokens) { onUpdate(settings.copy(glassEffect = it)) }
+                    SectionLbl("LIQUID GLASS EFFECT SHADER (8 UNIQUE)", tokens)
+                    GlassEffect.entries.chunked(2).forEach { pair ->
+                        ChipRow(pair.map { it to it.label }, settings.glassEffect, tokens) { onUpdate(settings.copy(glassEffect = it)) }
+                    }
+                    SectionLbl("OPTICAL DETAILS & MOTION", tokens)
+                    ToggleRow("Edge Specular Flares", "Signature bright edge hotspot reflections", settings.edgeFlares, tokens) { onUpdate(settings.copy(edgeFlares = it)) }
+                    ToggleRow("Inner Shadow Depth", "Sculpted inset well shadow on cards", settings.innerShadow, tokens) { onUpdate(settings.copy(innerShadow = it)) }
+                    ToggleRow("Micro-Frost Texture Grain", "Tactile frosted stipple surface noise", settings.frostGrain, tokens) { onUpdate(settings.copy(frostGrain = it)) }
+                    ToggleRow("Living Shimmer Sweep", "Soft diagonal light sheen on popup glass", settings.shimmerSweep, tokens) { onUpdate(settings.copy(shimmerSweep = it)) }
+                    ToggleRow("Liquid Press Bounce", "Springy tactile bounce on taps & cards", settings.pressBounce, tokens) { onUpdate(settings.copy(pressBounce = it)) }
+                    SectionLbl("ANIMATION INTENSITY", tokens)
+                    ChipRow(listOf(0 to "Calm", 1 to "Smooth", 2 to "Liquid Max"), settings.animIntensity, tokens) { onUpdate(settings.copy(animIntensity = it)) }
                     SectionLbl("GLASS TINT COLOR", tokens)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         GLASS_TINT_SWATCHES.forEach { (hx, lbl) ->
@@ -438,7 +451,6 @@ private fun CustomizationStudioWindow(
                     LabeledSlider("Card Spacing (Gap)", "${settings.itemGapDp.toInt()} dp", settings.itemGapDp, 2f..14f, tokens) { onUpdate(settings.copy(itemGapDp = it)) }
                     SectionLbl("GRID COLUMNS", tokens)
                     ChipRow(listOf(0 to "Auto", 2 to "2 Col", 3 to "3 Col", 4 to "4 Col"), settings.gridColumns, tokens) { onUpdate(settings.copy(gridColumns = it)) }
-                    ToggleRow("Show Storage Card on Home", "Display internal storage meter in Files", settings.showStorageCard, tokens) { onUpdate(settings.copy(showStorageCard = it)) }
                     ToggleRow("Compact Top Bar", "Slimmer header for extra file space", settings.compactTopBar, tokens) { onUpdate(settings.copy(compactTopBar = it)) }
                 }
 

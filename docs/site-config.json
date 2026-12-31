@@ -6,13 +6,13 @@
   "siteUrl": "https://tryxoxd.github.io/x-archives/",
   "announcement": {
     "enabled": true,
-    "badge": "NEW",
-    "text": "v4.3.0-pro is live — Custom X icon, seamless PiP (zero restart), draggable mini video player & Hindi/English AI!"
+    "badge": "v5.0",
+    "text": "v5.0.0-liquid is live — 8 Liquid Glass shaders, 3D glass X icon, Bento Storage + Clean celebration, TrashWindow preview & 1 GB+ editor!"
   },
   "hero": {
     "eyebrow": "100% Free • Zero Ads • Zero Subscriptions • 120 Hz",
-    "title": "The Frosted-Glass File Manager Built Without Limits.",
-    "subtitle": "Archive suite (ZIP, 7Z, RAR, TAR), Media Hub, Spotify-style Music Player with EQ & notification controls, MX-style PiP Video Player, crash-proof large-file editor & Hindi/English AI — all free forever."
+    "title": "The Liquid-Glass File Manager Built Without Limits.",
+    "subtitle": "8 optical Liquid Glass shaders, animated sliding-pill nav, Bento Storage Cockpit with celebration animations, TrashWindow file preview, Media Hub, Music/Video PiP players, 1 GB+ streaming code editor & Hindi/English AI — free forever."
   },
-  "creatorBio": "Built independently by TryXOxD (Aditya Burbande) with one goal: give Android users a faster, cleaner, insanely customizable file manager & media powerhouse — with zero ads, zero paywalls, and full respect for privacy."
+  "creatorBio": "Built independently by TryXOxD (Aditya Burbande) with one goal: give Android users a faster, cleaner, insanely customizable Liquid-Glass file manager & media powerhouse — with zero ads, zero paywalls, and full respect for privacy."
 }

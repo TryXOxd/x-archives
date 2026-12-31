@@ -28,32 +28,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
-      - name: Build v4.3.0-pro Release APK
+      - name: Build v5.0.0-liquid Release APK
         run: gradle assembleRelease --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v4.3.0-pro.apk
+        run: cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v5.0.0-liquid.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: X-ARCHIVES-v4.3.0-pro-apk
-          path: X-ARCHIVES-v4.3.0-pro.apk
-      - name: Publish GitHub Release v4.3.0-pro
+          name: X-ARCHIVES-v5.0.0-liquid-apk
+          path: X-ARCHIVES-v5.0.0-liquid.apk
+      - name: Publish GitHub Release v5.0.0-liquid
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v4.3.0-pro >/dev/null 2>&1; then
-            gh release upload v4.3.0-pro X-ARCHIVES-v4.3.0-pro.apk --clobber
+          if gh release view v5.0.0-liquid >/dev/null 2>&1; then
+            gh release upload v5.0.0-liquid X-ARCHIVES-v5.0.0-liquid.apk --clobber
           else
-            gh release create v4.3.0-pro X-ARCHIVES-v4.3.0-pro.apk \
-              --title "X-ARCHIVES v4.3.0-pro (Custom Icon + Seamless PiP + Mini Video + Hindi AI)" \
-              --notes "Big polish & power update — **X-ARCHIVES v4.3.0-pro**!
+            gh release create v5.0.0-liquid X-ARCHIVES-v5.0.0-liquid.apk \
+              --title "X-ARCHIVES v5.0.0-liquid (Liquid Glass + Bento Storage + 1GB+ Editor + TrashWindow)" \
+              --notes "Flagship visual & power overhaul — **X-ARCHIVES v5.0.0-liquid**!
 
-          ### What's New in v4.3.0-pro
-          - **New Custom App Icon**: Your uploaded red & gold **X** icon packed as crisp adaptive + legacy mipmaps (\`mdpi\`–\`xxxhdpi\`)
-          - **Seamless PiP (Zero Restart!) + YouTube-Style In-App Mini Video Player**: Persistent \`VideoPlayerController\` keeps the exact same \`ExoPlayer\` alive across System PiP and pressing Back — zero reset to \`0:00\`! Pressing Back minimizes video into a **draggable floating glass mini-player** over your files
-          - **Immersive Compact Video Player UI**: Hides phone status bar & nav bar cleanly during playback, ultra-slim frosted-glass top pill & bottom dock with **icon-only controls** (A-B Loop, Loop, Night Filter, Speed, Aspect) leaving ~85%+ of the video unobstructed
-          - **Smooth 120 FPS Media Animations**: Spring slide-up + scale + fade animations when opening Music/Video/Docs/Code/Images and switching Audio/Videos/Docs tabs
-          - **Crash-Proof Large File Support**: Text/Code Editor now uses **48 KB chunked paging** via \`RandomAccessFile\` + \`LazyColumn\` + cross-chunk search (no OOM crashes on giant \`.txt\`, \`.html\`, \`.log\`, \`.csv\`, \`.md\` files!)
-          - **Solid High-Contrast Settings + Expanded Glass & Layout Studio**: Settings menu is always **Solid** & crystal-clear. Customization Studio now includes **Glass Effects** (\`Clear / Prism / Satin / Mirror / Neon Rim\`), **Glass Tint Colors**, **Solid Panel Colors**, **Default Start Tab**, **Card Spacing**, **Grid Columns**, **Compact Top Bar**, **Storage Card toggle** & **Compact Nav Bar**
-          - **Smart Hindi / Hinglish / English AI Search + Optional Online Gemini**: Understands queries like *\"mene kal konsi file download ki thi?\"* right on-device returning **clickable file cards**, plus optional **Online AI (Gemini API)** using your own API key (metadata only, zero file contents uploaded!)."
+          ### What's New in v5.0.0-liquid
+          - **8 Distinct Liquid Glass Shaders**: Completely rebuilt \`Canvas\` glass engine featuring **Liquid Glass**, **Obsidian Mirror** (diagonal split + 4 edge flares), **Frost Bloom**, **Satin Waves**, **Neumorph**, **Bevel 3D**, **Outer Glow**, and **Aurora Blend** — applied across every file card, popup & sheet! Plus toggles for **Edge Specular Flares**, **Inner Shadow Depth**, **Micro-Frost Grain**, **Living Shimmer Sweep**, **Liquid Press Bounce** & **Animation Intensity** (\`Calm / Smooth / Liquid Max\`)
+          - **Enhanced 3D Liquid Glass App Icon**: Ruby-gold crystal **X** suspended in smoked obsidian liquid glass across launcher mipmaps (\`mdpi\`–\`xxxhdpi\`), adaptive icon, top-bar logo & Version screen
+          - **Clean 3-Tab Animated Sliding Liquid-Pill Bottom Bar**: Smooth spring-driven capsule glides across **Files · Storage · Media** with icon bounce!
+          - **Cleaner Files Tab**: Removed the Internal Storage box from the Files tab so your folders breathe
+          - **Dedicated Full-Screen TrashWindow**: Moved Trash to the Top Bar (with live count badge) + More menu. **Tap any trashed file to preview/open it directly**, multi-select (checkbox or long-press), Select All, Restore Selected, Delete Forever (with confirm), Restore All & Empty Trash!
+          - **Flagship Bento Liquid-Glass Storage Cockpit + Clean Celebration**: Animated dual-ring concentric gauge, segmented proportion bar, 2-column Bento category grid, horizontal Space Hogs showcase strip, and a **swirling vortex + shockwave + rising bubbles + odometer counter + checkmark burst** animation when cleaning Cache or Duplicates!
+          - **1 GB+ Strong Streaming Code / HTML / Text Editor**: UTF-8 boundary-safe **64 KB sliding windows**, always-editable **256 KB buffered splice save**, cross-GB streaming search with \`%\` progress & cancel, Jump-to-Page/\`%\`, coding snippets bar & **HTML Live Preview** button!"
           fi

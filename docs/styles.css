@@ -33,17 +33,46 @@ body.theme-light {
   --scrim: rgba(235, 245, 255, 0.52);
 }
 
-/* Glass Effects synced with X-ARCHIVES v4.3.0-pro Customization Studio */
-body[data-effect="clear"] { --sheen: none; }
-body[data-effect="prism"] { --sheen: linear-gradient(135deg, rgba(255,255,255,0.13), transparent 45%, rgba(var(--accent-rgb), 0.1)); }
-body[data-effect="satin"] { --sheen: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(0,0,0,0.09)); }
-body[data-effect="mirror"] {
-  --sheen: linear-gradient(125deg, rgba(255,255,255,0.22), transparent 36%, rgba(255,255,255,0.07));
-  --border: rgba(255,255,255,0.42);
+/* 8 Optical Liquid Glass Effects synced with X-ARCHIVES v5.0.0-liquid */
+body[data-effect="liquid"] {
+  --sheen: linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 40%, rgba(var(--accent-rgb), 0.14) 100%);
+  --border: rgba(255,255,255,0.52);
+  --shadow: 0 24px 64px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255,255,255,0.68), inset 0 -1px 0 rgba(var(--accent-rgb),0.28);
 }
-body[data-effect="nebula"] {
-  --sheen: linear-gradient(135deg, rgba(var(--accent-rgb),0.15), transparent 50%, rgba(168,85,247,0.12));
-  --border: rgba(var(--accent-rgb), 0.58);
+body[data-effect="mirror"] {
+  --glass-bg: rgba(8, 10, 16, 0.72);
+  --sheen: linear-gradient(120deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.04) 44%, transparent 45%, rgba(255,255,255,0.02) 100%);
+  --border: rgba(255,255,255,0.42);
+  --shadow: 0 26px 70px rgba(0, 0, 0, 0.65), inset 0 2px 10px rgba(255,255,255,0.24);
+}
+body[data-effect="frost"] {
+  --glass-bg: rgba(24, 38, 48, 0.62);
+  --sheen: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.32), transparent 62%);
+  --border: rgba(255,255,255,0.36);
+}
+body[data-effect="satin"] {
+  --sheen: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.24) 24%, rgba(0,0,0,0.14) 42%, rgba(255,255,255,0.20) 64%, rgba(0,0,0,0.12) 84%, rgba(255,255,255,0.08) 100%);
+  --border: rgba(255,255,255,0.28);
+}
+body[data-effect="neumorph"] {
+  --glass-bg: rgba(22, 27, 40, 0.90);
+  --sheen: none;
+  --border: rgba(255,255,255,0.08);
+  --shadow: 12px 12px 28px rgba(0,0,0,0.58), -8px -8px 22px rgba(255,255,255,0.06);
+}
+body[data-effect="bevel"] {
+  --sheen: linear-gradient(145deg, rgba(255,255,255,0.24), transparent 48%, rgba(0,0,0,0.32));
+  --border: rgba(255,255,255,0.48);
+  --shadow: 0 18px 46px rgba(0,0,0,0.52), inset 2px 2px 0 rgba(255,255,255,0.42), inset -2px -2px 0 rgba(0,0,0,0.52);
+}
+body[data-effect="glow"] {
+  --sheen: linear-gradient(135deg, rgba(var(--accent-rgb),0.20), transparent 52%, rgba(139,92,246,0.16));
+  --border: rgba(var(--accent-rgb), 0.78);
+  --shadow: 0 0 28px rgba(var(--accent-rgb), 0.34), 0 18px 48px rgba(0,0,0,0.48);
+}
+body[data-effect="aurora"] {
+  --sheen: linear-gradient(135deg, rgba(var(--accent-rgb),0.26), rgba(124,58,237,0.22) 52%, rgba(255,92,138,0.20));
+  --border: rgba(255,255,255,0.44);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

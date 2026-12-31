@@ -1,19 +1,19 @@
-# X-ARCHIVES v4.3.0-pro ⚡
+# X-ARCHIVES v5.0.0-liquid ⚡
 
-A **120 Hz, 100% free, ad-free, subscription-free** frosted-glass Android file manager, archive suite, Media Hub, Music Player with notification controls, MX-style PiP Video Player with floating in-app mini-player, crash-proof large-file viewer/editor & Smart Hindi/English AI file finder.
+A **120 Hz, 100% free, ad-free, subscription-free** Liquid Glass Android file manager, archive suite, Bento Storage Cockpit, Media Hub, Music Player with notification controls, MX-style PiP Video Player with floating in-app mini-player, **1 GB+ streaming code/HTML/text editor** & Smart Hindi/English AI file finder.
 
-## What's New in v4.3.0-pro
-- **Custom X App Icon**: Crisp adaptive + legacy launcher icons across all Android densities
-- **Seamless PiP (Zero Restart!) + YouTube-Style In-App Mini Video Player**: Persistent `VideoPlayerController` keeps the exact same `ExoPlayer` running across System PiP and Back-to-mini-player (draggable corner video window over your files)
-- **Compact Immersive Glass Video UI**: Hides phone status/navigation bars during playback, ultra-slim frosted-glass top pill & bottom dock with icon-only controls (`A-B Loop`, `Loop`, `Night`, `Speed`, `Aspect`)
-- **Smooth 120 FPS Media Animations**: Spring slide-up/scale/fade animations when launching players/viewers & switching Media Hub tabs
-- **Crash-Proof Large File Support**: **48 KB chunked paging** (`RandomAccessFile` + `LazyColumn`) & cross-chunk search in Code/Text Editor and streamed CSV/DOCX/MD/HTML viewers
-- **Solid Settings + Expanded Glass & Layout Studio**: Settings is strictly **Solid** for crystal-clear readability. Customization Studio adds **Glass Effects** (`Clear / Prism / Satin / Mirror / Neon Rim`), **Glass Tint Colors**, **Solid Panel Colors**, **Default Start Tab**, **Card Gap**, **Grid Columns**, **Compact Top Bar**, **Storage Card toggle** & **Compact Nav Bar**
-- **Smart Hindi / Hinglish / English AI + Optional Online Gemini**: Understands temporal/folder queries like *"mene kal konsi file download ki thi?"* returning **clickable file cards** instantly on-device, plus optional **Online AI (Gemini)** with your own API key (metadata only!)
+## What's New in v5.0.0-liquid
+- **8 Distinct Liquid Glass Shaders**: Rebuilt `Canvas` optical glass engine — **Liquid Glass**, **Obsidian Mirror**, **Frost Bloom**, **Satin Waves**, **Neumorph**, **Bevel 3D**, **Outer Glow**, and **Aurora Blend** — plus **Edge Specular Flares**, **Inner Shadow Depth**, **Micro-Frost Grain**, **Living Shimmer Sweep**, **Liquid Press Bounce** & **Animation Intensity** (`Calm / Smooth / Liquid Max`)
+- **Enhanced 3D Liquid Glass App Icon**: Ruby-gold crystal **X** suspended inside smoked obsidian liquid glass across launcher mipmaps, adaptive icon, top-bar badge & website
+- **Animated 3-Tab Sliding Liquid-Pill Nav**: Spring-gliding glass capsule across **Files · Storage · Media** with icon bounce
+- **Cleaner Files Tab**: Internal Storage card removed from Files for a clutter-free file explorer
+- **Dedicated Full-Screen `TrashWindow`**: Moved Trash to Top Bar (with badge) & More menu — **tap any trashed file to preview/open directly**, multi-select, Select All, Restore Selected, Delete Forever, Restore All & Empty
+- **Bento Liquid-Glass Storage Cockpit + Clean Celebration**: Animated dual-ring concentric gauge, segmented bar, 2-column Bento category grid, Space Hogs strip & swirling vortex / shockwave / rising-bubbles celebration when cleaning Cache or Duplicates
+- **1 GB+ Strong Streaming Code / HTML / Text Editor**: UTF-8 boundary-safe **64 KB sliding windows**, always-editable **256 KB buffered splice save**, cross-GB streaming search with `%` progress & cancel, Jump-to-Page/`%`, snippets bar & **HTML Live Preview**
 
 ## Official Website & Download APK
 - **Website (Live UI + Direct Download + All Versions)**: [tryxoxd.github.io/x-archives](https://tryxoxd.github.io/x-archives/)
 - **Direct APK Releases**: **[Releases](../../releases)** page!
 
 ---
-Created by **TryXOxD (Aditya Burbande)** • Version `4.3.0-pro`
+Created by **TryXOxD (Aditya Burbande)** • Version `5.0.0-liquid`

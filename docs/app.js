@@ -2,6 +2,20 @@
   const REPO = "TryXOxd/x-archives";
   const FALLBACK_RELEASES = [
     {
+      tag_name: "v5.3.0-pure",
+      name: "X-ARCHIVES v5.3.0-pure (iPhone Glass Optics + Seamless Molded Plastic)",
+      published_at: "2027-01-02T09:30:00Z",
+      html_url: "https://github.com/TryXOxd/x-archives/releases/tag/v5.3.0-pure",
+      body: "• Seamless in-place update over v5.1/v5.2 (same permanent RSA-4096 key 73f3024f…)\n• Pure iPhone Glass Optics (zero black gradients!): real screen-aligned wallpaper slicing gives Clear (iOS liquid) with edge refraction, Frosted (Concept) milky blur, Blur (One UI) deep blur & Airy Tint\n• Seamless Molded Matte Plastic (Metal removed!): 8 smooth polymer finishes (Pearl, Cream, Pebble, Cloud, Sage, Blush, Soft Slate, Charcoal) with soft outer shadows & recessed input/name/stat wells\n• A-to-Z Full-App Transformation via universal xSurface engine across top bar, tabs, filters, Reorder pill, Media Hub, Storage Bento & gliding nav capsule",
+      assets: [
+        {
+          name: "X-ARCHIVES-v5.3.0-pure.apk",
+          size: 15100000,
+          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.3.0-pure/X-ARCHIVES-v5.3.0-pure.apk"
+        }
+      ]
+    },
+    {
       tag_name: "v5.2.0-ultra",
       name: "X-ARCHIVES v5.2.0-ultra (Brushed Metal + Slide Studio + Batch Extract + Reorder)",
       published_at: "2027-01-02T08:30:00Z",

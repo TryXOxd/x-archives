@@ -5,30 +5,32 @@ import java.io.File
 
 enum class AppThemeMode { DARK, LIGHT }
 enum class GlassStyle(val label: String) {
-    ULTRA("Clear"),
-    FROSTED("Glass"),
-    SOLID("Solid"),
-    METAL("Metal")
+    GLASS("Glass"),
+    PLASTIC("Plastic"),
+    SOLID("Solid")
 }
-enum class MetalFinish(val label: String, val baseHex: Long, val highlightHex: Long, val shadowHex: Long, val isLight: Boolean = false) {
-    TITANIUM("Titanium", 0xFF3A414E, 0xFF6B7484, 0xFF1D222B),
-    GRAPHITE("Graphite", 0xFF23262D, 0xFF454B57, 0xFF111318),
-    GUNMETAL("Gunmetal", 0xFF2C3440, 0xFF536073, 0xFF151921),
-    NAVY_STEEL("Navy Steel", 0xFF1E2D42, 0xFF3E5A7E, 0xFF0E1724),
-    SILVER("Brushed Silver", 0xFFD5DAE2, 0xFFF4F6FA, 0xFF9EA6B4, isLight = true),
-    ROSE_BRONZE("Rose Bronze", 0xFF4A3333, 0xFF7D5856, 0xFF261819),
-    MATTE_BLACK("Matte Black", 0xFF14161A, 0xFF2A2E36, 0xFF08090C),
-    EMERALD_ALLOY("Emerald Alloy", 0xFF1B3530, 0xFF38645B, 0xFF0C1A17)
+enum class PlasticFinish(
+    val label: String,
+    val baseHex: Long,
+    val sheetHex: Long,
+    val highlightHex: Long,
+    val shadowHex: Long,
+    val isLight: Boolean = true
+) {
+    PEARL("Pearl", 0xFFEEEEEC, 0xFFE6E6E2, 0xFFFFFFFF, 0xFFC5C7C3, isLight = true),
+    CREAM("Cream", 0xFFF5F1EA, 0xFFECE6DC, 0xFFFFFFFF, 0xFFD0C9BD, isLight = true),
+    PEBBLE("Pebble", 0xFFE0E3E7, 0xFFD4D8DD, 0xFFF8FAFC, 0xFFB2B7BE, isLight = true),
+    CLOUD("Cloud", 0xFFE7EFF8, 0xFFDCE5F1, 0xFFFFFFFF, 0xFFBCC8D8, isLight = true),
+    SAGE("Sage", 0xFFE6EEE8, 0xFFDAE3DC, 0xFFFFFFFF, 0xFFBBC7BE, isLight = true),
+    BLUSH("Blush", 0xFFF4EAE8, 0xFFEADEDB, 0xFFFFFFFF, 0xFFD1BEBA, isLight = true),
+    SLATE("Soft Slate", 0xFF414855, 0xFF363C48, 0xFF5A6374, 0xFF262B34, isLight = false),
+    CHARCOAL("Charcoal", 0xFF30343D, 0xFF272B32, 0xFF484E5A, 0xFF1B1E24, isLight = false)
 }
 enum class GlassEffect(val label: String, val tag: String) {
-    LIQUID_CLEAR("Liquid Water", "Curved caustic"),
-    SMOKED_MIRROR("Obsidian Mirror", "Diagonal split"),
-    FROSTED_BLOOM("Etched Frost", "Milky grain"),
-    SATIN_SILK("Satin Waves", "Silk ribbons"),
-    NEUMORPHIC("Soft Clay", "Raised pillow"),
-    BEVEL_3D("Chiseled 3D", "4-plane prism"),
-    GLOW_AURA("Neon Tube", "Double halo"),
-    GRADIENT_PRISM("Holo Foil", "Iridescent")
+    FROSTED_CONCEPT("Frosted", "Concept milky"),
+    CLEAR_IOS("Clear", "iOS liquid"),
+    BLUR_ONEUI("Blur", "One UI deep"),
+    TINTED_AIR("Tinted", "Airy color")
 }
 enum class NamePillStyle(val label: String) { PILL("Glass Pill"), TINTED("Color Tint"), BORDERED("Bordered"), MINIMAL("Minimal") }
 enum class IconPackStyle(val label: String) { REALISTIC_3D("Realistic 3D"), FROST_TILE("Frost Tile"), FLAT("Flat") }
@@ -85,33 +87,33 @@ enum class StorageCategoryType(val label: String) {
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentHex: Long = 0xFF00E5FF,
-    val glassStyle: GlassStyle = GlassStyle.FROSTED,
-    val metalFinish: MetalFinish = MetalFinish.TITANIUM,
-    val glassEffect: GlassEffect = GlassEffect.LIQUID_CLEAR,
-    val glassTintHex: Long = 0x00000000L, // 0 = Auto Neutral
-    val solidColorHex: Long = 0xFF0E1320,
+    val glassStyle: GlassStyle = GlassStyle.GLASS,
+    val plasticFinish: PlasticFinish = PlasticFinish.PEARL,
+    val glassEffect: GlassEffect = GlassEffect.FROSTED_CONCEPT,
+    val glassTintHex: Long = 0x00000000L, // 0 = Auto Clean Neutral
+    val solidColorHex: Long = 0xFF101522,
     val nameStyle: NamePillStyle = NamePillStyle.PILL,
     val namePillAlpha: Float = 0.14f,
-    val namePillRadiusDp: Float = 9f,
-    val glassAlpha: Float = 0.24f,
-    val borderGlowAlpha: Float = 0.26f,
+    val namePillRadiusDp: Float = 10f,
+    val glassAlpha: Float = 0.20f,
+    val borderGlowAlpha: Float = 0.34f,
     val cardShadow: Boolean = true,
     val frostGrain: Boolean = false,
     val edgeFlares: Boolean = true,
     val innerShadow: Boolean = false,
-    val shimmerSweep: Boolean = true,
+    val shimmerSweep: Boolean = false,
     val pressBounce: Boolean = true,
     val animIntensity: Int = 2, // 0=Calm, 1=Smooth, 2=Liquid Max
     val wallpaperId: String = "default_photo",
     val customWallpaperPath: String? = null,
-    val wpBlurDp: Float = 4f,
-    val wpDim: Float = 0.28f,
+    val wpBlurDp: Float = 0f,
+    val wpDim: Float = 0.10f,
     val ambientMotion: Boolean = true,
     val motionSpeed: Float = 1.0f,
     val iconPack: IconPackStyle = IconPackStyle.REALISTIC_3D,
     val iconSizeDp: Float = 44f,
     val folderTint: FolderTint = FolderTint.AMBER,
-    val cornerRadiusDp: Float = 22f,
+    val cornerRadiusDp: Float = 24f,
     val fontChoice: FontChoice = FontChoice.SANS,
     val fontScale: Float = 1.0f,
     val rowDensity: RowDensity = RowDensity.BALANCED,

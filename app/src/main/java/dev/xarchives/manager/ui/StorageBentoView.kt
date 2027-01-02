@@ -172,9 +172,11 @@ fun StorageBentoView(
                                     center = center
                                 )
 
+                                val trackColor = if (tokens.glassStyle == GlassStyle.PLASTIC) Color(tokens.plasticFinish.shadowHex).copy(alpha = if (tokens.plasticFinish.isLight) 0.30f else 0.45f)
+                                    else Color.White.copy(alpha = if (tokens.isLight) 0.32f else 0.14f)
                                 // Outer track
                                 drawArc(
-                                    Color.White.copy(alpha = if (tokens.isLight) 0.28f else 0.10f),
+                                    trackColor,
                                     0f, 360f, false,
                                     topLeft = Offset(padOuter, padOuter), size = outerSize,
                                     style = Stroke(outerStroke, cap = StrokeCap.Round)
@@ -200,7 +202,7 @@ fun StorageBentoView(
 
                                 // Inner total-usage track
                                 drawArc(
-                                    Color.White.copy(alpha = if (tokens.isLight) 0.24f else 0.08f),
+                                    trackColor.copy(alpha = trackColor.alpha * 0.8f),
                                     0f, 360f, false,
                                     topLeft = Offset(innerInset, innerInset), size = innerSize,
                                     style = Stroke(innerStroke, cap = StrokeCap.Round)
@@ -232,9 +234,9 @@ fun StorageBentoView(
                         }
                     }
 
-                    // Segmented Horizontal Proportion Pill Bar
+                    // Segmented Horizontal Proportion Pill Bar (recessed tray in Plastic!)
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(Color.White.copy(alpha = if (tokens.isLight) 0.35f else 0.10f)),
+                        modifier = Modifier.fillMaxWidth().height(10.dp).xSurface(tokens, radius = 999.dp, inset = true).padding(1.5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         segs.filter { it.bytes > 0L }.forEach { seg ->
@@ -355,7 +357,9 @@ fun StorageBentoView(
                                 Text(seg.label, color = tokens.textMain, fontFamily = tokens.fontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${FormatUtils.formatBytes(seg.bytes)} • ${seg.count}", color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = if (tokens.isLight) 0.30f else 0.10f))) {
+                            val catTrack = if (tokens.glassStyle == GlassStyle.PLASTIC) Color(tokens.plasticFinish.shadowHex).copy(alpha = 0.28f)
+                                else Color.White.copy(alpha = if (tokens.isLight) 0.30f else 0.12f)
+                            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(catTrack)) {
                                 Box(Modifier.fillMaxWidth(if (seg.bytes > 0L) (frac * ringProgress).coerceAtLeast(0.04f) else 0f).fillMaxHeight().clip(CircleShape).background(seg.color))
                             }
                         }
@@ -430,9 +434,7 @@ private fun StorageStatChip(label: String, value: String, color: Color, tokens: 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(tokens.glassSoft)
-            .border(1.dp, color.copy(alpha = 0.26f), RoundedCornerShape(12.dp))
+            .xSurface(tokens, radius = 12.dp, inset = true)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

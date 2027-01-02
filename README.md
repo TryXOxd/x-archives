@@ -1,18 +1,17 @@
-# X-ARCHIVES v5.2.0-ultra ⚡
+# X-ARCHIVES v5.3.0-pure
 
-A **120 Hz, 100% free, ad-free, subscription-free** Ultra Liquid-Glass & Brushed-Metal Android file manager, archive suite, Bento Storage Cockpit, Media Hub, Music/Video PiP players, **1 GB+ streaming code/HTML editor**, **SafetyLock APK scanner** & Smart Hindi/English AI file finder.
+A **120 Hz, 100% free, ad-free, subscription-free** Android file manager featuring **pure iPhone Glass optics**, **seamless molded matte Plastic finishes**, archive suite (batch multi-archive extract), Bento Storage Cockpit, Media Hub, Music/Video PiP players, **1 GB+ streaming code/HTML editor**, **SafetyLock APK scanner**, and Smart Hindi/English AI file finder.
 
-## What's New in v5.2.0-ultra
-- **Seamless In-Place Update**: Signed with the **exact same permanent RSA-4096 release key** (`73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0`) as `v5.1.0-secure` — installs right over `v5.1.0-secure` with **no uninstall required**!
-- **Solid Brushed Metal Surface (8 Alloys)**: Simple, zero-glare look with real hairline metal grain & chamfer edges (`Titanium`, `Graphite`, `Gunmetal`, `Navy Steel`, `Brushed Silver`, `Rose Bronze`, `Matte Black`, `Emerald Alloy`).
-- **Truly Distinct Optical Textures**: Real fluid **Liquid Water** (curved meniscus, wavy caustics & droplets), **Etched Frost**, **Obsidian Mirror**, **Satin Waves**, **Soft Clay**, **Chiseled 3D**, **Neon Tube** & **Holo Foil**.
-- **Slide-by-Slide Customization Studio**: 6 clean swipeable slides (`Surface · Texture · Colors · Layout · Icons · Theme`) with pinned live preview stage, live visual texture cards, 1-tap flagship presets & layout diagrams.
-- **Aesthetic Persistent Reorder Menu**: Sort by **Name / Date / Size / Type**, **Ascending / Descending**, **Keep Folders on Top**, and **Apply to Categories** — saved permanently across restarts.
-- **Multiple Archive Batch Extract + Folder Choice**: Select multiple archives and extract into **Separate Folder Each**, **All Into One Folder** (custom name), or **Extract Right Here** (plus `.7z` password & optional auto-trash).
+## What's New in v5.3.0-pure
+- **Seamless In-Place Update**: Signed with the **exact same permanent RSA-4096 release key** (`73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0`) as `v5.1.0-secure` & `v5.2.0-ultra` — installs right over your existing app with **no uninstall required**!
+- **Pure iPhone Glass Optics (Zero Black Gradients!)**: Real screen-aligned wallpaper slicing renders authentic **Clear (iOS liquid)** with sharp clarity + optical edge refraction, **Frosted (Concept)** silky milky blur with diagonal corner catchlights, **Blur (One UI)** deep creamy blur, and **Tinted (Airy color)**.
+- **Seamless Molded Matte Plastic (Metal Removed!)**: 8 silky polymer finishes (`Pearl`, `Cream`, `Pebble`, `Cloud`, `Sage`, `Blush`, `Soft Slate`, `Charcoal`) with zero lines/seams, gentle outer shadows & pressed-in recessed input/name/stat wells.
+- **A-to-Z Full-App Transformation**: Universal `xSurface` engine styles every pill, search well, tab strip, category filter, Reorder pill, Media Hub row, Storage Bento chip, TrashWindow & gliding bottom nav capsule together.
+- **Wallpaper-Backed Studio Previews**: Slide-by-slide Customization Studio renders live optical previews directly over your wallpaper photo, with automatic light/dark contrast.
 
 ## Official Website & Download APK
 - **Website (Live UI + Direct Download + All Versions)**: [tryxoxd.github.io/x-archives](https://tryxoxd.github.io/x-archives/)
 - **Direct APK Releases**: **[Releases](../../releases)** page!
 
 ---
-Created by **TryXOxD (Aditya Burbande)** • Version `5.2.0-ultra`
+Created by **TryXOxD (Aditya Burbande)** • Version `5.3.0-pure`

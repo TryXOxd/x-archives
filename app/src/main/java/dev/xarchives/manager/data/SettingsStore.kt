@@ -21,49 +21,56 @@ class SettingsStore(context: Context) {
             }
             ed.apply()
         }
-        // Safe migration for v5.0.0-liquid enum renames
-        val rawEffect = prefs.getString("glassEffect", "LIQUID_CLEAR") ?: "LIQUID_CLEAR"
-        val safeEffect = when (rawEffect) {
-            "CLEAR" -> GlassEffect.LIQUID_CLEAR
-            "PRISM" -> GlassEffect.GRADIENT_PRISM
-            "SATIN" -> GlassEffect.SATIN_SILK
-            "MIRROR" -> GlassEffect.SMOKED_MIRROR
-            "NEBULA" -> GlassEffect.GLOW_AURA
-            else -> runCatching { GlassEffect.valueOf(rawEffect) }.getOrDefault(GlassEffect.LIQUID_CLEAR)
+        // One-time pure optics upgrade so sharp wallpaper reveals Clear / Frosted / Blur contrast
+        if (!prefs.getBoolean("v53_pure_optics_applied", false)) {
+            prefs.edit()
+                .putBoolean("v53_pure_optics_applied", true)
+                .putFloat("wpBlurDp", 0f)
+                .putFloat("wpDim", 0.10f)
+                .putBoolean("shimmerSweep", false)
+                .apply()
         }
+
+        val rawStyle = prefs.getString("glassStyle", "GLASS") ?: "GLASS"
+        val rawEffect = prefs.getString("glassEffect", "FROSTED_CONCEPT") ?: "FROSTED_CONCEPT"
+        val rawMetal = prefs.getString("metalFinish", null)
+        val rawPlastic = prefs.getString("plasticFinish", null)
+
+        val (safeStyle, migratedEffect) = migrateSurface(rawStyle, rawEffect)
+        val safePlastic = migratePlastic(rawPlastic, rawMetal)
         val rawTab = prefs.getString("defaultStartTab", "FILES") ?: "FILES"
         val safeTab = runCatching { MainNavTab.valueOf(rawTab) }.getOrDefault(MainNavTab.FILES)
 
         return AppSettings(
             themeMode = runCatching { AppThemeMode.valueOf(prefs.getString("themeMode", "DARK")!!) }.getOrDefault(AppThemeMode.DARK),
             accentHex = prefs.getLong("accentHex", 0xFF00E5FF),
-            glassStyle = runCatching { GlassStyle.valueOf(prefs.getString("glassStyle", "FROSTED")!!) }.getOrDefault(GlassStyle.FROSTED),
-            metalFinish = runCatching { MetalFinish.valueOf(prefs.getString("metalFinish", "TITANIUM")!!) }.getOrDefault(MetalFinish.TITANIUM),
-            glassEffect = safeEffect,
+            glassStyle = safeStyle,
+            plasticFinish = safePlastic,
+            glassEffect = migratedEffect,
             glassTintHex = prefs.getLong("glassTintHex", 0x00000000L),
-            solidColorHex = prefs.getLong("solidColorHex", 0xFF0E1320),
+            solidColorHex = prefs.getLong("solidColorHex", 0xFF101522),
             nameStyle = runCatching { NamePillStyle.valueOf(prefs.getString("nameStyle", "PILL")!!) }.getOrDefault(NamePillStyle.PILL),
             namePillAlpha = prefs.getFloat("namePillAlpha", 0.14f),
-            namePillRadiusDp = prefs.getFloat("namePillRadiusDp", 9f),
-            glassAlpha = prefs.getFloat("glassAlpha", 0.24f),
-            borderGlowAlpha = prefs.getFloat("borderGlowAlpha", 0.26f),
+            namePillRadiusDp = prefs.getFloat("namePillRadiusDp", 10f),
+            glassAlpha = prefs.getFloat("glassAlpha", 0.20f),
+            borderGlowAlpha = prefs.getFloat("borderGlowAlpha", 0.34f),
             cardShadow = prefs.getBoolean("cardShadow", true),
             frostGrain = prefs.getBoolean("frostGrain", false),
             edgeFlares = prefs.getBoolean("edgeFlares", true),
             innerShadow = prefs.getBoolean("innerShadow", false),
-            shimmerSweep = prefs.getBoolean("shimmerSweep", true),
+            shimmerSweep = prefs.getBoolean("shimmerSweep", false),
             pressBounce = prefs.getBoolean("pressBounce", true),
             animIntensity = prefs.getInt("animIntensity", 2).coerceIn(0, 2),
             wallpaperId = prefs.getString("wallpaperId", "default_photo") ?: "default_photo",
             customWallpaperPath = prefs.getString("customWallpaperPath", null),
-            wpBlurDp = prefs.getFloat("wpBlurDp", 4f),
-            wpDim = prefs.getFloat("wpDim", 0.28f),
+            wpBlurDp = prefs.getFloat("wpBlurDp", 0f),
+            wpDim = prefs.getFloat("wpDim", 0.10f),
             ambientMotion = prefs.getBoolean("ambientMotion", true),
             motionSpeed = prefs.getFloat("motionSpeed", 1.0f),
             iconPack = runCatching { IconPackStyle.valueOf(prefs.getString("iconPack", "REALISTIC_3D")!!) }.getOrDefault(IconPackStyle.REALISTIC_3D),
             iconSizeDp = prefs.getFloat("iconSizeDp", 44f),
             folderTint = runCatching { FolderTint.valueOf(prefs.getString("folderTint", "AMBER")!!) }.getOrDefault(FolderTint.AMBER),
-            cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 22f),
+            cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 24f),
             fontChoice = runCatching { FontChoice.valueOf(prefs.getString("fontChoice", "SANS")!!) }.getOrDefault(FontChoice.SANS),
             fontScale = prefs.getFloat("fontScale", 1.0f),
             rowDensity = runCatching { RowDensity.valueOf(prefs.getString("rowDensity", "BALANCED")!!) }.getOrDefault(RowDensity.BALANCED),
@@ -90,12 +97,43 @@ class SettingsStore(context: Context) {
         )
     }
 
+    private fun migrateSurface(rawStyle: String, rawEffect: String): Pair<GlassStyle, GlassEffect> {
+        val style = when (rawStyle) {
+            "METAL" -> GlassStyle.PLASTIC
+            "ULTRA", "FROSTED" -> GlassStyle.GLASS
+            else -> runCatching { GlassStyle.valueOf(rawStyle) }.getOrDefault(GlassStyle.GLASS)
+        }
+        val eff = when (rawEffect) {
+            "LIQUID_CLEAR", "CLEAR" -> GlassEffect.CLEAR_IOS
+            "FROSTED_BLOOM", "SATIN", "SATIN_SILK" -> GlassEffect.FROSTED_CONCEPT
+            "NEUMORPHIC", "SMOKED_MIRROR", "MIRROR" -> GlassEffect.BLUR_ONEUI
+            "GLOW_AURA", "NEBULA", "GRADIENT_PRISM", "PRISM", "BEVEL_3D" -> GlassEffect.TINTED_AIR
+            else -> runCatching { GlassEffect.valueOf(rawEffect) }.getOrDefault(
+                if (rawStyle == "ULTRA") GlassEffect.CLEAR_IOS else GlassEffect.FROSTED_CONCEPT
+            )
+        }
+        return style to eff
+    }
+
+    private fun migratePlastic(rawPlastic: String?, rawMetal: String?): PlasticFinish {
+        if (!rawPlastic.isNullOrBlank()) {
+            return runCatching { PlasticFinish.valueOf(rawPlastic) }.getOrDefault(PlasticFinish.PEARL)
+        }
+        return when (rawMetal) {
+            "GRAPHITE", "MATTE_BLACK" -> PlasticFinish.CHARCOAL
+            "TITANIUM", "GUNMETAL", "NAVY_STEEL", "EMERALD_ALLOY" -> PlasticFinish.SLATE
+            "ROSE_BRONZE" -> PlasticFinish.BLUSH
+            "SILVER" -> PlasticFinish.PEBBLE
+            else -> PlasticFinish.PEARL
+        }
+    }
+
     fun save(s: AppSettings) {
         prefs.edit()
             .putString("themeMode", s.themeMode.name)
             .putLong("accentHex", s.accentHex)
             .putString("glassStyle", s.glassStyle.name)
-            .putString("metalFinish", s.metalFinish.name)
+            .putString("plasticFinish", s.plasticFinish.name)
             .putString("glassEffect", s.glassEffect.name)
             .putLong("glassTintHex", s.glassTintHex)
             .putLong("solidColorHex", s.solidColorHex)
@@ -151,11 +189,11 @@ class SettingsStore(context: Context) {
     fun exportThemeJson(s: AppSettings): String {
         return JSONObject().apply {
             put("format", "x-archives-theme")
-            put("version", 4)
+            put("version", 5)
             put("themeMode", s.themeMode.name)
             put("accentHex", s.accentHex)
             put("glassStyle", s.glassStyle.name)
-            put("metalFinish", s.metalFinish.name)
+            put("plasticFinish", s.plasticFinish.name)
             put("glassEffect", s.glassEffect.name)
             put("glassTintHex", s.glassTintHex)
             put("solidColorHex", s.solidColorHex)
@@ -206,20 +244,19 @@ class SettingsStore(context: Context) {
             error("Not an X-ARCHIVES theme file")
         }
         val safeWp = o.optString("wallpaperId", current.wallpaperId).let { if (it == "custom") current.wallpaperId else it }
-        val effName = o.optString("glassEffect", current.glassEffect.name)
-        val eff = when (effName) {
-            "CLEAR" -> GlassEffect.LIQUID_CLEAR
-            "PRISM" -> GlassEffect.GRADIENT_PRISM
-            "SATIN" -> GlassEffect.SATIN_SILK
-            "MIRROR" -> GlassEffect.SMOKED_MIRROR
-            "NEBULA" -> GlassEffect.GLOW_AURA
-            else -> runCatching { GlassEffect.valueOf(effName) }.getOrDefault(current.glassEffect)
-        }
+        val (style, eff) = migrateSurface(
+            o.optString("glassStyle", current.glassStyle.name),
+            o.optString("glassEffect", current.glassEffect.name)
+        )
+        val plastic = migratePlastic(
+            o.optString("plasticFinish", "").takeIf { it.isNotEmpty() },
+            o.optString("metalFinish", "").takeIf { it.isNotEmpty() }
+        )
         current.copy(
             themeMode = runCatching { AppThemeMode.valueOf(o.optString("themeMode", current.themeMode.name)) }.getOrDefault(current.themeMode),
             accentHex = o.optLong("accentHex", current.accentHex),
-            glassStyle = runCatching { GlassStyle.valueOf(o.optString("glassStyle", current.glassStyle.name)) }.getOrDefault(current.glassStyle),
-            metalFinish = runCatching { MetalFinish.valueOf(o.optString("metalFinish", current.metalFinish.name)) }.getOrDefault(current.metalFinish),
+            glassStyle = style,
+            plasticFinish = plastic,
             glassEffect = eff,
             glassTintHex = o.optLong("glassTintHex", current.glassTintHex),
             solidColorHex = o.optLong("solidColorHex", current.solidColorHex),

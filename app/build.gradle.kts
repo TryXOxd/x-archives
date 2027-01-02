@@ -11,8 +11,8 @@ android {
         applicationId = "dev.xarchives.manager"
         minSdk = 26
         targetSdk = 34
-        versionCode = 520
-        versionName = "5.2.0-ultra"
+        versionCode = 530
+        versionName = "5.3.0-pure"
         buildConfigField(
             "String",
             "OFFICIAL_CERT_SHA256",

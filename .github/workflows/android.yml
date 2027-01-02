@@ -38,7 +38,7 @@ jobs:
           fi
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/xarchives-release.jks"
           chmod 600 "$RUNNER_TEMP/xarchives-release.jks"
-      - name: Build v5.2.0-ultra Signed Release APK
+      - name: Build v5.3.0-pure Signed Release APK
         env:
           REQUIRE_RELEASE_SIGNING: "true"
           KEYSTORE_PATH: ${{ runner.temp }}/xarchives-release.jks
@@ -58,32 +58,32 @@ jobs:
           echo "VERIFIED permanent TryXOxD (Aditya Burbande) release certificate!"
       - name: Rename APK & compute checksum
         run: |
-          cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v5.2.0-ultra.apk
-          sha256sum X-ARCHIVES-v5.2.0-ultra.apk
+          cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v5.3.0-pure.apk
+          sha256sum X-ARCHIVES-v5.3.0-pure.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: X-ARCHIVES-v5.2.0-ultra-apk
-          path: X-ARCHIVES-v5.2.0-ultra.apk
-      - name: Publish GitHub Release v5.2.0-ultra
+          name: X-ARCHIVES-v5.3.0-pure-apk
+          path: X-ARCHIVES-v5.3.0-pure.apk
+      - name: Publish GitHub Release v5.3.0-pure
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK_SHA=$(sha256sum X-ARCHIVES-v5.2.0-ultra.apk | awk '{print $1}')
-          if gh release view v5.2.0-ultra >/dev/null 2>&1; then
-            gh release upload v5.2.0-ultra X-ARCHIVES-v5.2.0-ultra.apk --clobber
+          APK_SHA=$(sha256sum X-ARCHIVES-v5.3.0-pure.apk | awk '{print $1}')
+          if gh release view v5.3.0-pure >/dev/null 2>&1; then
+            gh release upload v5.3.0-pure X-ARCHIVES-v5.3.0-pure.apk --clobber
           else
-            gh release create v5.2.0-ultra X-ARCHIVES-v5.2.0-ultra.apk \
-              --title "X-ARCHIVES v5.2.0-ultra (Brushed Metal + Slide Studio + Batch Extract + Reorder)" \
-              --notes "Ultra aesthetic & productivity upgrade — **X-ARCHIVES v5.2.0-ultra**!
+            gh release create v5.3.0-pure X-ARCHIVES-v5.3.0-pure.apk \
+              --title "X-ARCHIVES v5.3.0-pure (iPhone Glass Optics + Seamless Molded Plastic)" \
+              --notes "Pure UI overhaul — **X-ARCHIVES v5.3.0-pure**!
 
-          ### What's New in v5.2.0-ultra
-          - **Seamless In-Place Update**: Signed with the **exact same permanent RSA-4096 release key** (\`73f3024f…\`) as \`v5.1.0-secure\` — installs directly right over \`v5.1.0-secure\` with **ZERO uninstall**! Themes, playlists, likes & settings stay 100% intact.
-          - **New Solid Brushed Metal Surface (8 Alloys)**: Don't want glass? Switch to **Metal** (\`Titanium\`, \`Graphite\`, \`Gunmetal\`, \`Navy Steel\`, \`Brushed Silver\`, \`Rose Bronze\`, \`Matte Black\`, \`Emerald Alloy\`) with real hairline brushed grain & machined chamfer edges!
-          - **Truly Distinct Optical Textures (Real Liquid ≠ Frost ≠ Mirror!)**: Every shader rebuilt on \`Canvas\` with underlay + rim lighting: **Liquid Water** (curved meniscus, wavy caustics & droplet bubbles), **Etched Frost** (dense milky matte grain), **Obsidian Mirror** (razor-sharp diagonal split + 4 edge flares), **Satin Waves** (curved Bézier silk ribbons), **Soft Clay**, **Chiseled 3D** (4-plane crystal prism), **Neon Tube** & **Holo Foil**!
-          - **Redesigned Slide-by-Slide Customization Studio**: 6 clean swipeable slides (**Surface · Texture · Colors · Layout · Icons · Theme**) with pinned live preview stage, live visual preview cards for every texture & metal finish, 1-tap flagship presets, visual nav/density diagrams & clear descriptions.
-          - **Aesthetic Persistent Reorder Menu**: Dedicated \`ReorderDialog\` with **Name / Date / Size / Type**, **Ascending / Descending**, **Keep Folders on Top**, and **Apply to Categories** — permanently saved across app restarts!
-          - **Multiple Archive Batch Extract + Folder Mode Choice**: Select 1 or many archives (\`ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ\`) → tap **Extract** in the Selection Bar and choose **Separate Folder Each**, **All Into One Folder** (custom name), or **Extract Right Here** (plus optional \`.7z\` password & safe auto-trash on success!).
+          ### What's New in v5.3.0-pure
+          - **Seamless In-Place Update**: Signed with the **exact same permanent RSA-4096 release key** (\`73f3024f…\`) as \`v5.1.0-secure\` & \`v5.2.0-ultra\` — installs right over your existing app with **ZERO uninstall**! Themes, playlists, likes & settings stay 100% intact.
+          - **True iPhone Glass Optics (ZERO Black Gradients!)**: Real screen-aligned wallpaper slicing delivers authentic **Clear (iOS liquid)** with crisp sharp glass + optical edge-refraction meniscus, **Frosted (Concept)** silky milky blur with diagonal corner catchlights, **Blur (One UI)** deep creamy gaussian-style blur, and **Tinted (Airy color)** — no fake waves, droplets, or dark smoky overlays!
+          - **Seamless Molded Matte Plastic (Metal Removed!)**: Replaced brushed metal & lines with **8 smooth polymer finishes** (\`Pearl\`, \`Cream\`, \`Pebble\`, \`Cloud\`, \`Sage\`, \`Blush\`, \`Soft Slate\`, \`Charcoal\`) — soft floating elevation shadows, delicate bevel rims & recessed pressed-in input/name/stat wells!
+          - **A-to-Z Full-App Transformation**: Universal \`xSurface\` engine transforms **every** surface simultaneously: top bar pill, search well, folder tabs, category filters, Reorder pill, Media Hub switcher/rows, Storage Bento chips, TrashWindow & gliding bottom nav capsule!
+          - **Wallpaper-Backed Studio Previews**: Slide-by-slide Customization Studio now renders **real wallpaper optics** right inside every surface & glass preview card, plus automatic light/dark header contrast for light Plastic themes.
+          - **All v5.2/v5.1 Features Preserved**: Persistent Reorder Menu, Multiple Archive Batch Extract, SafetyLock APK Scanner, TrashWindow preview/multi-select, Bento Storage Cockpit, 1 GB+ streaming Code/HTML Editor & Hindi/English AI.
 
           ### Official Verification
           - **APK SHA-256**: \`$APK_SHA\`

@@ -54,7 +54,7 @@ fun TrashWindow(
     var confirmDeleteList by remember { mutableStateOf<List<TrashEntry>?>(null) }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        ProvideWallpaperOptics(settings = settings, modifier = Modifier.fillMaxSize()) {
             WallpaperBackdrop(settings = settings)
             Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // Header
@@ -63,7 +63,7 @@ fun TrashWindow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(onClick = onClose, modifier = Modifier.clip(CircleShape).background(tokens.glassBg)) {
+                    IconButton(onClick = onClose, modifier = Modifier.xSurface(tokens, radius = 999.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = tokens.textMain)
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -78,7 +78,7 @@ fun TrashWindow(
                         Text(
                             if (allSelected) "Clear" else "Select All",
                             color = tokens.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(CircleShape).background(tokens.glassBg).border(1.dp, tokens.borderSoft, CircleShape).clickable {
+                            modifier = Modifier.xSurface(tokens, radius = 999.dp).clickable {
                                 selectedIds = if (allSelected) emptySet() else items.map { it.id }.toSet()
                             }.padding(horizontal = 12.dp, vertical = 6.dp)
                         )

@@ -69,14 +69,12 @@ fun MediaHubScreen(
     var videoSort by remember { mutableStateOf(0) } // 0=Newest, 1=Name, 2=Size, 3=Duration
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        // Primary Section Switcher: Audio | Videos | Docs
+        // Primary Section Switcher: Audio | Videos | Docs (recessed tray in Plastic!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(tokens.radiusSm))
-                .background(tokens.glassBg)
-                .border(1.dp, tokens.border, RoundedCornerShape(tokens.radiusSm))
+                .xSurface(tokens, radius = tokens.radiusSm, inset = tokens.glassStyle == GlassStyle.PLASTIC)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -89,6 +87,7 @@ fun MediaHubScreen(
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        .liquidPress(tokens.pressBounce, 0.94f)
                         .clip(RoundedCornerShape(tokens.radiusSm - 3.dp))
                         .background(if (act) tokens.accent else Color.Transparent)
                         .clickable { onSectionChange(sec); mediaSearch = "" }
@@ -103,35 +102,42 @@ fun MediaHubScreen(
             }
         }
 
-        // Compact Search inside active Media section
-        OutlinedTextField(
-            value = mediaSearch,
-            onValueChange = { mediaSearch = it },
-            placeholder = {
-                Text(
-                    when (section) {
-                        MediaSection.AUDIO -> "Search songs (>40s)..."
-                        MediaSection.VIDEOS -> "Search all videos..."
-                        MediaSection.DOCS -> "Search PDF, HTML, DOCX, TXT..."
-                    },
-                    color = tokens.textMuted, fontSize = 12.sp
-                )
-            },
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = tokens.accent, modifier = Modifier.size(18.dp)) },
-            trailingIcon = {
-                if (mediaSearch.isNotEmpty()) IconButton(onClick = { mediaSearch = "" }) {
-                    Icon(Icons.Rounded.Close, null, tint = tokens.textMuted, modifier = Modifier.size(16.dp))
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = tokens.textMain,
-                unfocusedTextColor = tokens.textMain,
-                focusedBorderColor = tokens.accent,
-                unfocusedBorderColor = tokens.borderSoft
-            ),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-        )
+        // Compact Search inside active Media section (inset molded tray in Plastic!)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .xSurface(tokens, radius = tokens.radiusSm, inset = tokens.glassStyle == GlassStyle.PLASTIC)
+        ) {
+            OutlinedTextField(
+                value = mediaSearch,
+                onValueChange = { mediaSearch = it },
+                placeholder = {
+                    Text(
+                        when (section) {
+                            MediaSection.AUDIO -> "Search songs (>40s)..."
+                            MediaSection.VIDEOS -> "Search all videos..."
+                            MediaSection.DOCS -> "Search PDF, HTML, DOCX, TXT..."
+                        },
+                        color = tokens.textMuted, fontSize = 12.sp
+                    )
+                },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = tokens.accent, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (mediaSearch.isNotEmpty()) IconButton(onClick = { mediaSearch = "" }) {
+                        Icon(Icons.Rounded.Close, null, tint = tokens.textMuted, modifier = Modifier.size(16.dp))
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = tokens.textMain,
+                    unfocusedTextColor = tokens.textMain,
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         androidx.compose.animation.AnimatedContent(
             targetState = section,
@@ -153,13 +159,12 @@ fun MediaHubScreen(
                         val act = audioSub == idx
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (act) tokens.accent.copy(alpha = 0.24f) else tokens.glassBg)
-                                .border(1.dp, if (act) tokens.accent else tokens.borderSoft, CircleShape)
+                                .liquidPress(tokens.pressBounce, 0.93f)
+                                .xSurface(tokens, radius = 999.dp, selected = act)
                                 .clickable { audioSub = idx; if (idx != 2) activePlaylistId = null }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(lbl, color = tokens.textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(lbl, color = tokens.textMain, fontSize = 11.sp, fontWeight = if (act) FontWeight.Black else FontWeight.Bold)
                         }
                     }
                 }
@@ -253,9 +258,8 @@ fun MediaHubScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(tokens.radiusSm))
-                                        .background(if (isPlaying) tokens.accent.copy(alpha = 0.22f) else tokens.glassBg)
-                                        .border(1.dp, if (isPlaying) tokens.accent else tokens.borderSoft, RoundedCornerShape(tokens.radiusSm))
+                                        .liquidPress(tokens.pressBounce, 0.98f)
+                                        .xSurface(tokens, radius = tokens.radiusSm, selected = isPlaying)
                                         .combinedClickable(
                                             onClick = { onPlayAudio(track.file, filtered.map { it.file }) },
                                             onLongClick = { onFileAction(track.file) }
@@ -301,7 +305,7 @@ fun MediaHubScreen(
                     Text(
                         "Sort: $sortLbl",
                         color = tokens.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(CircleShape).background(tokens.glassSoft).clickable { videoSort = (videoSort + 1) % 4 }.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.xSurface(tokens, radius = 999.dp).clickable { videoSort = (videoSort + 1) % 4 }.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
                 if (sorted.isEmpty()) {
@@ -312,9 +316,8 @@ fun MediaHubScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(tokens.radiusSm))
-                                    .background(tokens.glassBg)
-                                    .border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radiusSm))
+                                    .liquidPress(tokens.pressBounce, 0.98f)
+                                    .xSurface(tokens, radius = tokens.radiusSm)
                                     .combinedClickable(
                                         onClick = { onPlayVideo(vid.file, sorted.map { it.file }) },
                                         onLongClick = { onFileAction(vid.file) }
@@ -353,9 +356,9 @@ fun MediaHubScreen(
                     items(docChips) { ch ->
                         val act = docFilter == ch
                         Box(
-                            modifier = Modifier.clip(CircleShape).background(if (act) tokens.accent else tokens.glassBg).border(1.dp, if (act) Color.White.copy(alpha = 0.3f) else tokens.borderSoft, CircleShape).clickable { docFilter = ch }.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.liquidPress(tokens.pressBounce, 0.93f).xSurface(tokens, radius = 999.dp, selected = act).clickable { docFilter = ch }.padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(ch, color = if (act) tokens.onAccent else tokens.textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(ch, color = if (act && tokens.glassStyle == GlassStyle.GLASS) Color.White else tokens.textMain, fontSize = 11.sp, fontWeight = if (act) FontWeight.Black else FontWeight.Bold)
                         }
                     }
                 }
@@ -380,9 +383,8 @@ fun MediaHubScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(tokens.radiusSm))
-                                    .background(tokens.glassBg)
-                                    .border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radiusSm))
+                                    .liquidPress(tokens.pressBounce, 0.98f)
+                                    .xSurface(tokens, radius = tokens.radiusSm)
                                     .combinedClickable(
                                         onClick = { onOpenDocument(f) },
                                         onLongClick = { onFileAction(f) }

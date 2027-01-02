@@ -74,7 +74,7 @@ fun StorageDetailWindow(
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        ProvideWallpaperOptics(settings = settings, modifier = Modifier.fillMaxSize()) {
             WallpaperBackdrop(settings = settings)
             Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // Top Header
@@ -83,7 +83,7 @@ fun StorageDetailWindow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    IconButton(onClick = onClose, modifier = Modifier.clip(CircleShape).background(tokens.glassBg)) {
+                    IconButton(onClick = onClose, modifier = Modifier.xSurface(tokens, radius = 999.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = tokens.textMain)
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -107,8 +107,8 @@ fun StorageDetailWindow(
                     )
                 }
 
-                // Summary Strip + Search
-                GlassCard(tokens = tokens, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+                // Summary Strip + Search (recessed well in Plastic!)
+                GlassCard(tokens = tokens, inset = settings.glassStyle == GlassStyle.PLASTIC, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -150,12 +150,13 @@ fun StorageDetailWindow(
                         itemsIndexed(filtered, key = { _, e -> e.path }) { idx, entry ->
                             val sharePct = (entry.sizeBytes.toFloat() / totalCatBytes.toFloat()).coerceIn(0f, 1f)
                             val pctText = if (sharePct < 0.01f && entry.sizeBytes > 0L) "<1%" else "${(sharePct * 100).toInt()}%"
+                            val trackColor = if (tokens.glassStyle == GlassStyle.PLASTIC) Color(tokens.plasticFinish.shadowHex).copy(alpha = 0.28f)
+                                else Color.White.copy(alpha = if (tokens.isLight) 0.28f else 0.14f)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(tokens.radiusSm))
-                                    .background(tokens.glassBg)
-                                    .border(1.dp, tokens.borderSoft, RoundedCornerShape(tokens.radiusSm))
+                                    .liquidPress(tokens.pressBounce, 0.98f)
+                                    .xSurface(tokens, radius = tokens.radiusSm)
                                     .combinedClickable(
                                         onClick = { onOpenFile(entry) },
                                         onLongClick = { onAction(entry) }
@@ -169,7 +170,7 @@ fun StorageDetailWindow(
                                     modifier = Modifier
                                         .widthIn(min = 28.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (idx < 3 && sortMode == 0) accentColor.copy(alpha = 0.28f) else tokens.glassSoft)
+                                        .background(if (idx < 3 && sortMode == 0) accentColor.copy(alpha = 0.24f) else tokens.glassSoft)
                                         .padding(horizontal = 5.dp, vertical = 3.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -196,7 +197,7 @@ fun StorageDetailWindow(
                                             color = accentColor, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp
                                         )
                                     }
-                                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
+                                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(trackColor)) {
                                         Box(Modifier.fillMaxWidth(sharePct.coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(accentColor))
                                     }
                                 }

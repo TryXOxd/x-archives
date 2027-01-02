@@ -476,8 +476,8 @@ fun XArchivesRootScreen(
 
     LaunchedEffect(snackMessage) { if (snackMessage != null) { kotlinx.coroutines.delay(2400); snackMessage = null } }
 
-    // Main Root Box — VideoPlayerScreen stays in ONE stable composition slot so PiP NEVER restarts from 0:00!
-    Box(modifier = Modifier.fillMaxSize()) {
+    // Main Root Box — ProvideWallpaperOptics caches Sharp / Frosted / Deep Blur slices once for 120 FPS Glass optics!
+    ProvideWallpaperOptics(settings = settings, modifier = Modifier.fillMaxSize()) {
         if (!isInPipMode) {
             WallpaperBackdrop(settings = settings)
 
@@ -547,7 +547,7 @@ fun XArchivesRootScreen(
                         }
                     }
 
-                    Row(modifier = Modifier.clip(RoundedCornerShape(tokens.radiusSm)).background(tokens.glassBg).border(1.dp, tokens.border, RoundedCornerShape(tokens.radiusSm)).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.xSurface(tokens, radius = tokens.radiusSm).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (settings.aiEnabled) {
                             IconButton(onClick = { showAiDialog = true }, modifier = Modifier.size(34.dp).liquidPress(tokens.pressBounce, 0.88f)) {
                                 Icon(Icons.Rounded.AutoAwesome, "Smart AI", tint = tokens.accent, modifier = Modifier.size(18.dp))
@@ -597,7 +597,7 @@ fun XArchivesRootScreen(
                 }
 
                 AnimatedVisibility(visible = searchOpen) {
-                    GlassCard(tokens = tokens, popup = true, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    GlassCard(tokens = tokens, inset = settings.glassStyle == GlassStyle.PLASTIC, radius = tokens.radiusSm, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it; if (currentTab != MainNavTab.FILES) currentTab = MainNavTab.FILES },
@@ -616,7 +616,7 @@ fun XArchivesRootScreen(
                         items(tabs, key = { it.id }) { tab ->
                             val act = tab.id == activeTabId
                             Row(
-                                modifier = Modifier.clip(CircleShape).background(if (act) tokens.accent.copy(alpha = 0.24f) else tokens.glassBg).border(1.dp, if (act) tokens.accent else tokens.border, CircleShape).clickable { activeTabId = tab.id; category = FileCategory.ALL }.padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.liquidPress(tokens.pressBounce, 0.93f).xSurface(tokens, radius = 999.dp, selected = act).clickable { activeTabId = tab.id; category = FileCategory.ALL }.padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(if (tab.archivePath != null) Icons.Rounded.FolderZip else Icons.Rounded.Folder, null, tint = if (act) tokens.accent else tokens.textMuted, modifier = Modifier.size(14.dp))
@@ -625,7 +625,7 @@ fun XArchivesRootScreen(
                             }
                         }
                         item {
-                            Row(modifier = Modifier.clip(CircleShape).background(tokens.glassBg).border(1.dp, tokens.border, CircleShape).clickable { val id = UUID.randomUUID().toString(); tabs = tabs + FolderTab(id, "Internal", initialRoot); activeTabId = id }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.liquidPress(tokens.pressBounce, 0.93f).xSurface(tokens, radius = 999.dp).clickable { val id = UUID.randomUUID().toString(); tabs = tabs + FolderTab(id, "Internal", initialRoot); activeTabId = id }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Add, "New tab", tint = tokens.textMain, modifier = Modifier.size(15.dp)); Text("Tab", color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -828,28 +828,17 @@ fun XArchivesRootScreen(
                             label = "liquidNavPillX"
                         )
                         val pillH = if (navStyle == NavBarStyle.COMPACT) 36.dp else 50.dp
-                        val pillShape = RoundedCornerShape(if (navStyle == NavBarStyle.COMPACT) 16.dp else 20.dp)
+                        val pillRadius = if (navStyle == NavBarStyle.COMPACT) 16.dp else 20.dp
+                        val pillShape = RoundedCornerShape(pillRadius)
 
-                        // Gliding Liquid Glass Indicator Capsule
+                        // Gliding Surface Indicator Capsule (matches Glass / Plastic / Solid!)
                         Box(
                             modifier = Modifier
                                 .offset(x = pillX)
                                 .width(slotW)
                                 .height(pillH)
                                 .padding(horizontal = 3.dp)
-                                .clip(pillShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(tokens.accent.copy(alpha = 0.34f), tokens.accent.copy(alpha = 0.14f))
-                                    )
-                                )
-                                .border(
-                                    1.2.dp,
-                                    Brush.verticalGradient(
-                                        listOf(Color.White.copy(alpha = 0.68f), tokens.accent.copy(alpha = 0.55f))
-                                    ),
-                                    pillShape
-                                )
+                                .xSurface(tokens, radius = pillRadius, selected = true)
                         )
 
                         Row(modifier = Modifier.fillMaxWidth().height(pillH), verticalAlignment = Alignment.CenterVertically) {
@@ -897,7 +886,7 @@ fun XArchivesRootScreen(
                     }
                 }
                 if (navStyle == NavBarStyle.DOCKED) {
-                    Surface(color = tokens.glassPopup, shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp), border = BorderStroke(1.dp, tokens.border), modifier = Modifier.fillMaxWidth()) { navContent() }
+                    GlassCard(tokens = tokens, popup = true, radius = 22.dp, modifier = Modifier.fillMaxWidth()) { navContent() }
                 } else {
                     GlassCard(tokens = tokens, popup = true, radius = if (navStyle == NavBarStyle.COMPACT) 22.dp else 26.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = if (navStyle == NavBarStyle.COMPACT) 36.dp else 14.dp, vertical = 7.dp)) { navContent() }
                 }
@@ -1271,23 +1260,18 @@ private fun FilesView(
             return
         }
 
-        // Liquid Glass category filter pills (clean Files tab — Internal Storage box removed!)
+        // Universal Surface category filter pills
         LazyRow(modifier = Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(FileCategory.entries) { cat ->
                 val act = cat == category
                 Box(
                     modifier = Modifier
                         .liquidPress(tokens.pressBounce, 0.92f)
-                        .clip(CircleShape)
-                        .background(
-                            if (act) Brush.verticalGradient(listOf(tokens.accent, tokens.accent.copy(alpha = 0.82f)))
-                            else Brush.verticalGradient(listOf(tokens.glassBg, tokens.glassBg))
-                        )
-                        .border(1.dp, if (act) Color.White.copy(alpha = 0.55f) else tokens.border, CircleShape)
+                        .xSurface(tokens, radius = 999.dp, selected = act)
                         .clickable { onCategory(cat) }
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
-                    Text(cat.label, color = if (act) tokens.onAccent else tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(cat.label, color = if (act && tokens.glassStyle == GlassStyle.GLASS) Color.White else tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = if (act) FontWeight.Black else FontWeight.Bold)
                 }
             }
         }
@@ -1313,9 +1297,7 @@ private fun FilesView(
             Row(
                 modifier = Modifier
                     .liquidPress(tokens.pressBounce, 0.92f)
-                    .clip(CircleShape)
-                    .background(tokens.glassBg)
-                    .border(1.dp, tokens.borderSoft, CircleShape)
+                    .xSurface(tokens, radius = 999.dp)
                     .clickable(onClick = onOpenReorder)
                     .padding(horizontal = 11.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,

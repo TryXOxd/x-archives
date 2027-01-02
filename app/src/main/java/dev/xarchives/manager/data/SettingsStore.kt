@@ -38,6 +38,7 @@ class SettingsStore(context: Context) {
             themeMode = runCatching { AppThemeMode.valueOf(prefs.getString("themeMode", "DARK")!!) }.getOrDefault(AppThemeMode.DARK),
             accentHex = prefs.getLong("accentHex", 0xFF00E5FF),
             glassStyle = runCatching { GlassStyle.valueOf(prefs.getString("glassStyle", "FROSTED")!!) }.getOrDefault(GlassStyle.FROSTED),
+            metalFinish = runCatching { MetalFinish.valueOf(prefs.getString("metalFinish", "TITANIUM")!!) }.getOrDefault(MetalFinish.TITANIUM),
             glassEffect = safeEffect,
             glassTintHex = prefs.getLong("glassTintHex", 0x00000000L),
             solidColorHex = prefs.getLong("solidColorHex", 0xFF0E1320),
@@ -82,7 +83,10 @@ class SettingsStore(context: Context) {
             autoCheckUpdates = prefs.getBoolean("autoCheckUpdates", true),
             defaultArchiveFormat = prefs.getString("defaultArchiveFormat", "zip") ?: "zip",
             gridView = prefs.getBoolean("gridView", false),
-            sortField = runCatching { SortField.valueOf(prefs.getString("sortField", "NAME")!!) }.getOrDefault(SortField.NAME)
+            sortField = runCatching { SortField.valueOf(prefs.getString("sortField", "NAME")!!) }.getOrDefault(SortField.NAME),
+            sortAscending = prefs.getBoolean("sortAscending", true),
+            foldersFirst = prefs.getBoolean("foldersFirst", true),
+            sortCategories = prefs.getBoolean("sortCategories", true)
         )
     }
 
@@ -91,6 +95,7 @@ class SettingsStore(context: Context) {
             .putString("themeMode", s.themeMode.name)
             .putLong("accentHex", s.accentHex)
             .putString("glassStyle", s.glassStyle.name)
+            .putString("metalFinish", s.metalFinish.name)
             .putString("glassEffect", s.glassEffect.name)
             .putLong("glassTintHex", s.glassTintHex)
             .putLong("solidColorHex", s.solidColorHex)
@@ -136,6 +141,9 @@ class SettingsStore(context: Context) {
             .putString("defaultArchiveFormat", s.defaultArchiveFormat)
             .putBoolean("gridView", s.gridView)
             .putString("sortField", s.sortField.name)
+            .putBoolean("sortAscending", s.sortAscending)
+            .putBoolean("foldersFirst", s.foldersFirst)
+            .putBoolean("sortCategories", s.sortCategories)
             .apply()
     }
 
@@ -143,10 +151,11 @@ class SettingsStore(context: Context) {
     fun exportThemeJson(s: AppSettings): String {
         return JSONObject().apply {
             put("format", "x-archives-theme")
-            put("version", 3)
+            put("version", 4)
             put("themeMode", s.themeMode.name)
             put("accentHex", s.accentHex)
             put("glassStyle", s.glassStyle.name)
+            put("metalFinish", s.metalFinish.name)
             put("glassEffect", s.glassEffect.name)
             put("glassTintHex", s.glassTintHex)
             put("solidColorHex", s.solidColorHex)
@@ -210,6 +219,7 @@ class SettingsStore(context: Context) {
             themeMode = runCatching { AppThemeMode.valueOf(o.optString("themeMode", current.themeMode.name)) }.getOrDefault(current.themeMode),
             accentHex = o.optLong("accentHex", current.accentHex),
             glassStyle = runCatching { GlassStyle.valueOf(o.optString("glassStyle", current.glassStyle.name)) }.getOrDefault(current.glassStyle),
+            metalFinish = runCatching { MetalFinish.valueOf(o.optString("metalFinish", current.metalFinish.name)) }.getOrDefault(current.metalFinish),
             glassEffect = eff,
             glassTintHex = o.optLong("glassTintHex", current.glassTintHex),
             solidColorHex = o.optLong("solidColorHex", current.solidColorHex),

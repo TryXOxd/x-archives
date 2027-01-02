@@ -99,11 +99,33 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
         )
     }
 
+    fun sortEntries(
+        entries: List<FileEntry>,
+        sortField: SortField,
+        sortAscending: Boolean,
+        foldersFirst: Boolean
+    ): List<FileEntry> {
+        val baseComparator: Comparator<FileEntry> = when (sortField) {
+            SortField.NAME -> compareBy<FileEntry> { it.name.lowercase() }
+            SortField.SIZE -> compareBy<FileEntry> { it.sizeBytes }.thenBy { it.name.lowercase() }
+            SortField.DATE -> compareBy<FileEntry> { it.lastModified }.thenBy { it.name.lowercase() }
+            SortField.TYPE -> compareBy<FileEntry> { it.ext.lowercase() }.thenBy { it.name.lowercase() }
+        }
+        val ordered = if (sortAscending) baseComparator else baseComparator.reversed()
+        return if (foldersFirst) {
+            entries.sortedWith(compareBy<FileEntry> { !it.isDirectory }.then(ordered))
+        } else {
+            entries.sortedWith(ordered)
+        }
+    }
+
     suspend fun listDirectory(
         dirPath: String,
         showHidden: Boolean,
         sortField: SortField,
-        rootEnabled: Boolean
+        rootEnabled: Boolean,
+        sortAscending: Boolean = true,
+        foldersFirst: Boolean = true
     ): List<FileEntry> = withContext(Dispatchers.IO) {
         val favs = store.getFavorites()
         val tags = store.getTags()
@@ -111,7 +133,7 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
 
         // Safe Root /system listing if user enabled Root mode
         if (rootEnabled && (dirPath == "/system" || dirPath.startsWith("/system/"))) {
-            return@withContext RootShell.listDir(dirPath, favs, tags)
+            return@withContext sortEntries(RootShell.listDir(dirPath, favs, tags), sortField, sortAscending, foldersFirst)
         }
 
         val list = runCatching { dir.listFiles()?.toList() }.getOrNull().orEmpty()
@@ -119,12 +141,7 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
             (showHidden || !f.name.startsWith("."))
         }.map { toEntry(it, favs, tags) }
 
-        val sorted = when (sortField) {
-            SortField.NAME -> filtered.sortedWith(compareBy<FileEntry>({ !it.isDirectory }, { it.name.lowercase() }))
-            SortField.SIZE -> filtered.sortedWith(compareBy<FileEntry>({ !it.isDirectory }, { -it.sizeBytes }))
-            SortField.DATE -> filtered.sortedWith(compareBy<FileEntry>({ !it.isDirectory }, { -it.lastModified }))
-            SortField.TYPE -> filtered.sortedWith(compareBy<FileEntry>({ !it.isDirectory }, { it.ext }, { it.name.lowercase() }))
-        }
+        val sorted = sortEntries(filtered, sortField, sortAscending, foldersFirst)
 
         // Surface /system shortcut inside root storage when Root Mode is ON
         if (rootEnabled && dirPath == rootStorageDir.absolutePath) {
@@ -147,16 +164,20 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
     suspend fun listByCategory(
         baseDir: File,
         category: FileCategory,
-        showHidden: Boolean
+        showHidden: Boolean,
+        sortField: SortField = SortField.NAME,
+        sortAscending: Boolean = true,
+        foldersFirst: Boolean = true,
+        applySort: Boolean = true
     ): List<FileEntry> = withContext(Dispatchers.IO) {
         val favs = store.getFavorites()
         val tags = store.getTags()
         val media = MediaLibrary(context)
-        when (category) {
+        val raw = when (category) {
             FileCategory.SAVED -> favs.mapNotNull { path ->
                 val f = File(path)
                 if (f.exists()) toEntry(f, favs, tags) else null
-            }.sortedBy { it.name.lowercase() }
+            }
             FileCategory.VIDEOS -> media.loadAllVideos().map { toEntry(it.file, favs, tags) }
             FileCategory.PHOTOS -> media.loadAllImages().map { toEntry(it, favs, tags) }
             FileCategory.AUDIO -> media.loadAudioLongerThan40s().map { toEntry(it.file, favs, tags) }
@@ -174,9 +195,11 @@ class FileEngine(private val context: Context, private val store: SettingsStore)
                         if (match) out.add(toEntry(f, favs, tags))
                     }
                 }
-                out.sortedByDescending { it.lastModified }
+                out
             }
         }
+        if (applySort) sortEntries(raw, sortField, sortAscending, foldersFirst)
+        else raw.sortedByDescending { it.lastModified }
     }
 
     suspend fun searchFiles(baseDir: File, query: String, showHidden: Boolean): List<FileEntry> =

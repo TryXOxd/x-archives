@@ -46,6 +46,8 @@ data class GlassTokens(
     val glassPopup: Color,
     val solidBg: Color,
     val glassSoft: Color,
+    val glassStyle: GlassStyle,
+    val metalFinish: MetalFinish,
     val glassEffect: GlassEffect,
     val frostGrain: Boolean,
     val edgeFlares: Boolean,
@@ -72,58 +74,76 @@ data class GlassTokens(
 
 fun buildGlassTokens(s: AppSettings): GlassTokens {
     val light = s.themeMode == AppThemeMode.LIGHT
+    val isMetal = s.glassStyle == GlassStyle.METAL
+    val effectiveLight = if (isMetal) s.metalFinish.isLight else light
     val accent = Color(s.accentHex)
     val lum = 0.299f * accent.red + 0.587f * accent.green + 0.114f * accent.blue
     val onAccent = if (lum > 0.62f) Color(0xFF041217) else Color.White
 
     val hasCustomTint = (s.glassTintHex and 0x00FFFFFFL) != 0L && (s.glassTintHex ushr 24) != 0L
     val baseGlassColor = when {
+        isMetal -> Color(s.metalFinish.baseHex)
         hasCustomTint -> Color(s.glassTintHex)
-        s.glassEffect == GlassEffect.SMOKED_MIRROR -> if (light) Color(0xFF1F2430) else Color(0xFF090B10)
-        s.glassEffect == GlassEffect.LIQUID_CLEAR -> if (light) Color(0xFFF6FBFF) else Color(0xFFD9ECFF)
-        s.glassEffect == GlassEffect.FROSTED_BLOOM -> if (light) Color.White else Color(0xFF13222A)
-        s.glassEffect == GlassEffect.NEUMORPHIC -> if (light) Color(0xFFE9EEF5) else Color(0xFF171C28)
+        s.glassEffect == GlassEffect.SMOKED_MIRROR -> if (light) Color(0xFF1A1F2B) else Color(0xFF06080D)
+        s.glassEffect == GlassEffect.LIQUID_CLEAR -> if (light) Color(0xFFEAF7FF) else Color(0xFF0D2840)
+        s.glassEffect == GlassEffect.FROSTED_BLOOM -> if (light) Color(0xFFF6FAFF) else Color(0xFF263544)
+        s.glassEffect == GlassEffect.NEUMORPHIC -> if (light) Color(0xFFE4E9F1) else Color(0xFF1E2433)
+        s.glassEffect == GlassEffect.BEVEL_3D -> if (light) Color(0xFFE9F0FA) else Color(0xFF141C2B)
+        s.glassEffect == GlassEffect.GLOW_AURA -> if (light) Color(0xFF141B29) else Color(0xFF0A0E18)
         light -> Color.White
         else -> Color(0xFF0D1322)
     }
 
+    val textDark = (isMetal && s.metalFinish.isLight) || (!isMetal && light && s.glassEffect != GlassEffect.SMOKED_MIRROR && s.glassEffect != GlassEffect.GLOW_AURA)
     val chosenSolid = Color(s.solidColorHex)
     val chosenLum = 0.299f * chosenSolid.red + 0.587f * chosenSolid.green + 0.114f * chosenSolid.blue
     val solidBg = when {
-        light && chosenLum < 0.45f -> Color(0xFFF6F8FC)
-        !light && chosenLum > 0.65f -> Color(0xFF0E1320)
-        else -> chosenSolid.copy(alpha = 0.98f)
+        textDark && chosenLum < 0.45f -> Color(0xFFF6F8FC)
+        !textDark && chosenLum > 0.65f -> Color(0xFF0E1320)
+        else -> chosenSolid.copy(alpha = 0.99f)
     }
 
     val effectAlphaScale = when (s.glassEffect) {
-        GlassEffect.LIQUID_CLEAR -> if (light) 0.42f else 0.24f
-        GlassEffect.SMOKED_MIRROR -> 1.18f
-        GlassEffect.FROSTED_BLOOM -> 1.05f
-        GlassEffect.NEUMORPHIC -> 1.38f
-        else -> 0.92f
+        GlassEffect.LIQUID_CLEAR -> if (light) 0.42f else 0.48f
+        GlassEffect.SMOKED_MIRROR -> 1.48f
+        GlassEffect.FROSTED_BLOOM -> 1.65f
+        GlassEffect.NEUMORPHIC -> 2.1f
+        GlassEffect.BEVEL_3D -> 1.35f
+        GlassEffect.GLOW_AURA -> 1.45f
+        else -> 1.05f
     }
     val rawA = when (s.glassStyle) {
-        GlassStyle.ULTRA -> (s.glassAlpha * 0.58f * effectAlphaScale).coerceIn(0.06f, 0.56f)
-        GlassStyle.FROSTED -> ((if (light) s.glassAlpha + 0.18f else s.glassAlpha) * effectAlphaScale).coerceIn(0.08f, 0.86f)
-        GlassStyle.SOLID -> 0.98f
+        GlassStyle.ULTRA -> (s.glassAlpha * 0.68f * effectAlphaScale).coerceIn(0.10f, 0.66f)
+        GlassStyle.FROSTED -> ((if (light) s.glassAlpha + 0.22f else s.glassAlpha + 0.10f) * effectAlphaScale).coerceIn(0.18f, 0.94f)
+        GlassStyle.SOLID -> 0.99f
+        GlassStyle.METAL -> 1.0f
     }
 
-    val glassBg = if (s.glassStyle == GlassStyle.SOLID) solidBg else baseGlassColor.copy(alpha = rawA)
-    val popupA = if (s.glassStyle == GlassStyle.SOLID) 0.98f else (rawA + 0.30f).coerceAtMost(0.92f)
-    val glassPopup = if (s.glassStyle == GlassStyle.SOLID) solidBg else baseGlassColor.copy(alpha = popupA)
-    val glassSoft = if (light) Color(0xFF0F172A).copy(alpha = 0.065f) else Color.White.copy(alpha = 0.075f)
-    val border = when (s.glassEffect) {
-        GlassEffect.GLOW_AURA -> accent.copy(alpha = (s.borderGlowAlpha + 0.45f).coerceIn(0.45f, 0.95f))
-        GlassEffect.LIQUID_CLEAR -> Color.White.copy(alpha = (s.borderGlowAlpha + 0.40f).coerceIn(0.42f, 0.92f))
-        GlassEffect.SMOKED_MIRROR -> Color.White.copy(alpha = (s.borderGlowAlpha + 0.24f).coerceIn(0.32f, 0.78f))
-        else -> if (light) Color.White.copy(alpha = (s.borderGlowAlpha + 0.50f).coerceIn(0.30f, 0.95f))
-            else Color.White.copy(alpha = s.borderGlowAlpha.coerceIn(0.08f, 0.70f))
+    val glassBg = when (s.glassStyle) {
+        GlassStyle.SOLID -> solidBg
+        GlassStyle.METAL -> Color(s.metalFinish.baseHex)
+        else -> baseGlassColor.copy(alpha = rawA)
     }
-    val borderSoft = if (light) Color(0xFF0F172A).copy(alpha = 0.12f) else Color.White.copy(alpha = (s.borderGlowAlpha * 0.58f).coerceIn(0.06f, 0.44f))
+    val popupA = if (s.glassStyle == GlassStyle.SOLID || isMetal) 1.0f else (rawA + 0.24f).coerceAtMost(0.95f)
+    val glassPopup = when (s.glassStyle) {
+        GlassStyle.SOLID -> solidBg
+        GlassStyle.METAL -> Color(s.metalFinish.baseHex)
+        else -> baseGlassColor.copy(alpha = popupA)
+    }
+    val glassSoft = if (effectiveLight) Color(0xFF0F172A).copy(alpha = 0.08f) else Color.White.copy(alpha = 0.085f)
+    val border = when {
+        isMetal -> Color(s.metalFinish.highlightHex).copy(alpha = 0.72f)
+        s.glassEffect == GlassEffect.GLOW_AURA -> accent.copy(alpha = (s.borderGlowAlpha + 0.55f).coerceIn(0.60f, 1.0f))
+        s.glassEffect == GlassEffect.LIQUID_CLEAR -> Color.White.copy(alpha = (s.borderGlowAlpha + 0.48f).coerceIn(0.50f, 0.95f))
+        s.glassEffect == GlassEffect.SMOKED_MIRROR -> Color.White.copy(alpha = (s.borderGlowAlpha + 0.34f).coerceIn(0.42f, 0.85f))
+        else -> if (effectiveLight) Color.White.copy(alpha = (s.borderGlowAlpha + 0.50f).coerceIn(0.35f, 0.95f))
+            else Color.White.copy(alpha = s.borderGlowAlpha.coerceIn(0.14f, 0.78f))
+    }
+    val borderSoft = if (effectiveLight) Color(0xFF0F172A).copy(alpha = 0.14f) else Color.White.copy(alpha = (s.borderGlowAlpha * 0.65f).coerceIn(0.09f, 0.48f))
     val (nameBg, nameBorder) = when (s.nameStyle) {
-        NamePillStyle.PILL -> if (light) Color.White.copy(alpha = (s.namePillAlpha + 0.46f).coerceIn(0.25f, 0.92f)) to Color.White.copy(alpha = 0.92f)
-            else Color.White.copy(alpha = s.namePillAlpha.coerceIn(0.05f, 0.45f)) to Color.White.copy(alpha = (s.namePillAlpha + 0.10f).coerceIn(0.12f, 0.58f))
-        NamePillStyle.TINTED -> accent.copy(alpha = s.namePillAlpha.coerceIn(0.08f, 0.45f)) to accent.copy(alpha = 0.46f)
+        NamePillStyle.PILL -> if (effectiveLight) Color.White.copy(alpha = (s.namePillAlpha + 0.50f).coerceIn(0.30f, 0.94f)) to Color.White.copy(alpha = 0.92f)
+            else Color.White.copy(alpha = s.namePillAlpha.coerceIn(0.07f, 0.45f)) to Color.White.copy(alpha = (s.namePillAlpha + 0.14f).coerceIn(0.16f, 0.60f))
+        NamePillStyle.TINTED -> accent.copy(alpha = s.namePillAlpha.coerceIn(0.10f, 0.45f)) to accent.copy(alpha = 0.52f)
         NamePillStyle.BORDERED -> Color.Transparent to border
         NamePillStyle.MINIMAL -> Color.Transparent to Color.Transparent
     }
@@ -133,13 +153,15 @@ fun buildGlassTokens(s: AppSettings): GlassTokens {
         FontChoice.SERIF -> FontFamily.Serif
     }
     return GlassTokens(
-        isLight = light,
+        isLight = textDark,
         accent = accent,
         onAccent = onAccent,
         glassBg = glassBg,
         glassPopup = glassPopup,
         solidBg = solidBg,
         glassSoft = glassSoft,
+        glassStyle = s.glassStyle,
+        metalFinish = s.metalFinish,
         glassEffect = s.glassEffect,
         frostGrain = s.frostGrain,
         edgeFlares = s.edgeFlares,
@@ -152,8 +174,8 @@ fun buildGlassTokens(s: AppSettings): GlassTokens {
         nameBg = nameBg,
         nameBorder = nameBorder,
         nameRadius = s.namePillRadiusDp.dp,
-        textMain = if (light) Color(0xFF0F172A) else Color(0xFFF6F9FE),
-        textMuted = if (light) Color(0xFF0F172A).copy(alpha = 0.68f) else Color(0xFFE2EBF8).copy(alpha = 0.74f),
+        textMain = if (textDark) Color(0xFF0B1220) else Color(0xFFF6F9FE),
+        textMuted = if (textDark) Color(0xFF0B1220).copy(alpha = 0.70f) else Color(0xFFE2EBF8).copy(alpha = 0.76f),
         radius = s.cornerRadiusDp.dp,
         radiusSm = (s.cornerRadiusDp - 7f).coerceAtLeast(10f).dp,
         fontFamily = fam,
@@ -187,206 +209,375 @@ fun Modifier.liquidPress(enabled: Boolean = true, scaleDown: Float = 0.96f): Mod
         )
 }
 
-/** Draws unmistakable Liquid Glass shaders inspired by the user's 4 reference images! */
-private fun DrawScope.drawLiquidGlassEffect(
-    tokens: GlassTokens,
+/**
+ * Draws the UNDERLAY surface material (Brushed Metal grain, Liquid caustic waves,
+ * Frosted etched haze, Satin silk ribbons, Mirror diagonal split, Holo foil) BEHIND text!
+ */
+private fun DrawScope.drawSurfaceUnderlay(
+    style: GlassStyle,
+    effect: GlassEffect,
+    metal: MetalFinish,
+    accent: Color,
+    isLight: Boolean,
     radiusPx: Float,
     forceSolid: Boolean,
+    frostGrain: Boolean,
     shimmerPhase: Float
 ) {
     if (forceSolid) return
     val w = size.width
     val h = size.height
     val cr = CornerRadius(radiusPx, radiusPx)
-    val r = radiusPx
 
-    when (tokens.glassEffect) {
-        // Photo 3 & 4: Apple Liquid Clear Gel Lens with double refractive rim & caustic bottom bounce
+    // TRUE SOLID BRUSHED METAL TEXTURE (zero glass!)
+    if (style == GlassStyle.METAL) {
+        val base = Color(metal.baseHex)
+        val hi = Color(metal.highlightHex)
+        val sh = Color(metal.shadowHex)
+        // Rich anodized metallic body gradient
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                0.0f to hi,
+                0.18f to base,
+                0.50f to hi.copy(alpha = 0.92f),
+                0.52f to sh.copy(alpha = 0.95f),
+                0.85f to base,
+                1.0f to sh
+            ),
+            cornerRadius = cr
+        )
+        // Fine horizontal brushed titanium hairlines
+        val lineStep = 3.2f
+        var y = 2f
+        var row = 0
+        while (y < h - 2f) {
+            val hash = ((row * 2654435761L).toInt() and 0xFF) / 255f
+            if (hash > 0.35f) {
+                val col = if (hash > 0.68f) Color.White.copy(alpha = if (metal.isLight) 0.24f else 0.085f)
+                else Color.Black.copy(alpha = if (metal.isLight) 0.08f else 0.16f)
+                drawLine(col, Offset(0f, y), Offset(w, y), strokeWidth = 1.1f)
+            }
+            y += lineStep
+            row++
+        }
+        // Subtle diagonal anodized light band
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                0.0f to Color.Transparent,
+                0.38f to Color.White.copy(alpha = if (metal.isLight) 0.28f else 0.10f),
+                0.55f to Color.Transparent,
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            ),
+            cornerRadius = cr
+        )
+        return
+    }
+
+    if (style == GlassStyle.SOLID) return
+
+    when (effect) {
+        // TRUE FLUID LIQUID WATER — curved meniscus lens, wavy caustics & glossy droplet bubbles!
         GlassEffect.LIQUID_CLEAR -> {
-            // Top glossy crescent sheen
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f), Color.Transparent),
-                    startY = 0f, endY = h * 0.45f
-                ),
-                cornerRadius = cr
+            val wave1 = Path().apply {
+                moveTo(0f, h * 0.42f)
+                cubicTo(w * 0.26f, h * 0.14f, w * 0.56f, h * 0.72f, w, h * 0.30f)
+                lineTo(w, 0f); lineTo(0f, 0f); close()
+            }
+            drawPath(
+                wave1,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), accent.copy(alpha = 0.16f), Color.Transparent))
             )
-            // Bottom refractive caustic glow
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color.Transparent, tokens.accent.copy(alpha = 0.14f), Color.White.copy(alpha = 0.22f)),
-                    startY = h * 0.62f, endY = h
-                ),
-                cornerRadius = cr
+            // Curved liquid caustic wave sweeping across lower half
+            val caustic = Path().apply {
+                moveTo(0f, h * 0.78f)
+                cubicTo(w * 0.28f, h * 0.52f, w * 0.72f, h * 0.96f, w, h * 0.62f)
+                lineTo(w, h); lineTo(0f, h); close()
+            }
+            drawPath(
+                caustic,
+                Brush.linearGradient(listOf(accent.copy(alpha = 0.28f), Color.White.copy(alpha = 0.24f), accent.copy(alpha = 0.12f)))
             )
-            // Double refractive inner bezel
-            drawRoundRect(
-                brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.58f))),
-                cornerRadius = cr, style = Stroke(width = 2.4f)
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.22f),
-                topLeft = Offset(3.5f, 3.5f),
-                size = Size((w - 7f).coerceAtLeast(1f), (h - 7f).coerceAtLeast(1f)),
-                cornerRadius = CornerRadius((r - 3.5f).coerceAtLeast(2f)),
-                style = Stroke(width = 1.4f)
-            )
+            // Crisp curved specular meniscus ribbon
+            val meniscus = Path().apply {
+                moveTo(w * 0.04f, h * 0.26f)
+                cubicTo(w * 0.30f, h * 0.03f, w * 0.70f, h * 0.34f, w * 0.96f, h * 0.12f)
+            }
+            drawPath(meniscus, Color.White.copy(alpha = 0.42f), style = Stroke(width = 3.2f, cap = StrokeCap.Round))
+            // Glossy translucent water droplet orbs
+            listOf(Triple(w * 0.14f, h * 0.22f, (h * 0.12f).coerceIn(5f, 14f)), Triple(w * 0.86f, h * 0.72f, (h * 0.14f).coerceIn(6f, 16f))).forEach { (cx, cy, rr) ->
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.62f), accent.copy(alpha = 0.16f), Color.Transparent), Offset(cx - rr * 0.25f, cy - rr * 0.25f), rr), rr, Offset(cx, cy))
+                drawCircle(Color.White.copy(alpha = 0.45f), rr * 0.72f, Offset(cx, cy), style = Stroke(width = 1.0f))
+            }
         }
 
-        // Photo 1: Smoked Obsidian Mirror with sharp diagonal reflection split & 4 white edge flares!
+        // TRUE SMOKED OBSIDIAN MIRROR — razor-sharp diagonal glass reflection split
         GlassEffect.SMOKED_MIRROR -> {
-            val diag = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w * 0.72f, 0f)
-                lineTo(w * 0.18f, h)
-                lineTo(0f, h)
-                close()
+            drawRoundRect(Color(0xFF04060A).copy(alpha = 0.62f), cornerRadius = cr)
+            val mirrorLeft = Path().apply {
+                moveTo(0f, 0f); lineTo(w * 0.66f, 0f); lineTo(w * 0.24f, h); lineTo(0f, h); close()
             }
-            drawPath(diag, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))))
-            drawLine(
-                color = Color.White.copy(alpha = 0.16f),
-                start = Offset(w * 0.72f, 0f),
-                end = Offset(w * 0.18f, h),
-                strokeWidth = 1.5f
-            )
-            drawRoundRect(color = Color.White.copy(alpha = 0.34f), cornerRadius = cr, style = Stroke(width = 1.8f))
-            // 4 signature specular edge hotspots (top, bottom, left, right)
-            val flareR = (minOf(w, h) * 0.26f).coerceIn(18f, 64f)
-            listOf(Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), Offset(0f, h * 0.5f), Offset(w, h * 0.5f)).forEach { pt ->
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.85f), Color.Transparent), pt, flareR), flareR, pt)
-            }
+            drawPath(mirrorLeft, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.07f))))
+            drawLine(Color.White.copy(alpha = 0.42f), Offset(w * 0.66f, 0f), Offset(w * 0.24f, h), strokeWidth = 2.0f)
         }
 
-        // Photo 4: Frosted Concept — milky horizontal top bloom
+        // TRUE ETCHED FROSTED GLASS — dense milky matte crystal haze across entire pane
         GlassEffect.FROSTED_BLOOM -> {
             val bloomPt = Offset(w * 0.5f, 0f)
-            drawCircle(
-                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent), bloomPt, w * 0.72f),
-                w * 0.72f, bloomPt
-            )
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.Transparent, Color.Black.copy(alpha = 0.14f))),
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.06f))),
                 cornerRadius = cr
             )
-            drawRoundRect(color = Color.White.copy(alpha = 0.36f), cornerRadius = cr, style = Stroke(width = 1.6f))
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.44f), Color.Transparent), bloomPt, w * 0.8f), w * 0.8f, bloomPt)
+            // Always draw visible fine etched frost grain in Frosted Glass mode!
+            val step = 7f
+            var gx = 3f
+            while (gx < w) {
+                var gy = 3f
+                while (gy < h) {
+                    val hash = (((gx.toInt() * 73856093) xor (gy.toInt() * 19349663)) and 255) / 255f
+                    if (hash > 0.42f) {
+                        drawRect(Color.White.copy(alpha = 0.06f + (hash - 0.42f) * 0.14f), Offset(gx, gy), Size(2.1f, 2.1f))
+                    }
+                    gy += step
+                }
+                gx += step
+            }
         }
 
-        // Photo 2 #09: Satin Waves — silky flowing diagonal light ribbons
+        // TRUE SATIN SILK WAVES — sculpted curved S-ribbons with dark valleys & glossy crests
         GlassEffect.SATIN_SILK -> {
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    0.0f to Color.White.copy(alpha = 0.04f),
-                    0.22f to Color.White.copy(alpha = 0.26f),
-                    0.40f to Color.Black.copy(alpha = 0.14f),
-                    0.62f to Color.White.copy(alpha = 0.22f),
-                    0.82f to Color.Black.copy(alpha = 0.12f),
-                    1.0f to Color.White.copy(alpha = 0.10f),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
-                ),
-                cornerRadius = cr
-            )
-            drawRoundRect(color = Color.White.copy(alpha = 0.28f), cornerRadius = cr, style = Stroke(width = 1.6f))
+            for (i in 0..3) {
+                val yo = h * (i * 0.28f - 0.06f)
+                val band = Path().apply {
+                    moveTo(0f, yo)
+                    cubicTo(w * 0.30f, yo + h * 0.30f, w * 0.70f, yo - h * 0.24f, w, yo + h * 0.18f)
+                    lineTo(w, yo + h * 0.40f)
+                    cubicTo(w * 0.70f, yo - h * 0.02f, w * 0.30f, yo + h * 0.50f, 0f, yo + h * 0.22f)
+                    close()
+                }
+                drawPath(
+                    band,
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = if (i % 2 == 0) 0.24f else 0.14f), Color.Black.copy(alpha = 0.20f)))
+                )
+            }
         }
 
-        // Photo 2 #02: Neumorphism — tactile top-left bright + bottom-right dark cushion
+        // TRUE SOFT CLAY NEUMORPHISM — solid opaque tactile cushion
         GlassEffect.NEUMORPHIC -> {
             drawRoundRect(
-                brush = Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = if (tokens.isLight) 0.85f else 0.24f), Color.Transparent, Color.Black.copy(alpha = if (tokens.isLight) 0.18f else 0.48f)),
+                Brush.linearGradient(
+                    listOf(
+                        if (isLight) Color(0xFFF3F6FB) else Color(0xFF283044),
+                        if (isLight) Color(0xFFD5DDE9) else Color(0xFF141824)
+                    ),
                     start = Offset(0f, 0f), end = Offset(w, h)
                 ),
-                cornerRadius = cr,
-                style = Stroke(width = 4.2f)
+                cornerRadius = cr
             )
         }
 
-        // Photo 2 #08: Bevel & Emboss 3D sculpted glass slab
+        // TRUE CHISELED 3D PRISM — 4-plane trapezoid faceted slab
         GlassEffect.BEVEL_3D -> {
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.55f)),
-                    start = Offset(0f, 0f), end = Offset(w, h)
-                ),
-                cornerRadius = cr,
-                style = Stroke(width = 3.6f)
-            )
-            drawLine(Color.White.copy(alpha = 0.55f), Offset(r * 0.5f, 2f), Offset(w - r * 0.5f, 2f), strokeWidth = 2.2f)
+            val bevel = (minOf(w, h) * 0.14f).coerceIn(8f, 18f)
+            // Top facet (brightest)
+            drawPath(Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w - bevel, bevel); lineTo(bevel, bevel); close() }, Color.White.copy(alpha = 0.36f))
+            // Left facet (medium bright)
+            drawPath(Path().apply { moveTo(0f, 0f); lineTo(bevel, bevel); lineTo(bevel, h - bevel); lineTo(0f, h); close() }, Color.White.copy(alpha = 0.18f))
+            // Right facet (shaded)
+            drawPath(Path().apply { moveTo(w, 0f); lineTo(w, h); lineTo(w - bevel, h - bevel); lineTo(w - bevel, bevel); close() }, Color.Black.copy(alpha = 0.28f))
+            // Bottom facet (darkest)
+            drawPath(Path().apply { moveTo(0f, h); lineTo(bevel, h - bevel); lineTo(w - bevel, h - bevel); lineTo(w, h); close() }, Color.Black.copy(alpha = 0.44f))
         }
 
-        // Photo 2 #04 & #06: Luminous Outer + Inner Glow Aura
+        // TRUE NEON LED TUBE
         GlassEffect.GLOW_AURA -> {
             drawRoundRect(
-                brush = Brush.linearGradient(listOf(tokens.accent.copy(alpha = 0.24f), Color.Transparent, Color(0xFF8B5CF6).copy(alpha = 0.18f))),
+                Brush.radialGradient(listOf(accent.copy(alpha = 0.22f), Color(0xFF070A12).copy(alpha = 0.85f)), Offset(w * 0.5f, h * 0.5f), maxOf(w, h) * 0.72f),
                 cornerRadius = cr
             )
-            drawRoundRect(color = tokens.accent.copy(alpha = 0.34f), cornerRadius = cr, style = Stroke(width = 7f))
-            drawRoundRect(color = tokens.accent.copy(alpha = 0.92f), cornerRadius = cr, style = Stroke(width = 2.2f))
-            drawRoundRect(color = Color.White.copy(alpha = 0.65f), cornerRadius = cr, style = Stroke(width = 0.9f))
         }
 
-        // Photo 2 #05: Gradient Aurora Blend
+        // TRUE HOLOGRAPHIC IRIDESCENT FOIL
         GlassEffect.GRADIENT_PRISM -> {
-            val comp = Color(red = (1f - tokens.accent.red * 0.4f).coerceIn(0f, 1f), green = (tokens.accent.green * 0.45f + 0.25f).coerceIn(0f, 1f), blue = 0.95f)
             drawRoundRect(
-                brush = Brush.linearGradient(
-                    listOf(tokens.accent.copy(alpha = 0.34f), Color(0xFF7C3AED).copy(alpha = 0.26f), comp.copy(alpha = 0.28f)),
+                Brush.linearGradient(
+                    0.0f to accent.copy(alpha = 0.44f),
+                    0.35f to Color(0xFF7C3AED).copy(alpha = 0.40f),
+                    0.68f to Color(0xFFFF4D8D).copy(alpha = 0.36f),
+                    1.0f to Color(0xFF38BDF8).copy(alpha = 0.42f),
                     start = Offset(0f, 0f), end = Offset(w, h)
                 ),
                 cornerRadius = cr
             )
-            drawRoundRect(
-                brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), tokens.accent.copy(alpha = 0.45f))),
-                cornerRadius = cr, style = Stroke(width = 1.8f)
-            )
+            // Fine diagonal holographic stripes
+            var sx = -h
+            while (sx < w + h) {
+                drawLine(Color.White.copy(alpha = 0.10f), Offset(sx, 0f), Offset(sx + h * 0.55f, h), strokeWidth = 3f)
+                sx += 22f
+            }
         }
     }
 
-    // Optional Photo 2 #07 Inner Shadow well
-    if (tokens.innerShadow) {
-        drawRoundRect(
-            brush = Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.32f), Color.Transparent, Color.White.copy(alpha = 0.12f))),
-            topLeft = Offset(2f, 2f),
-            size = Size((w - 4f).coerceAtLeast(1f), (h - 4f).coerceAtLeast(1f)),
-            cornerRadius = cr,
-            style = Stroke(width = 5.5f)
-        )
-    }
-
-    // Optional Photo 2 #10 Micro-Frost Texture Grain stipple
-    if (tokens.frostGrain) {
-        val step = 18f
-        var x = 9f
+    // Optional extra micro-grain when user toggles Frost Grain
+    if (frostGrain && effect != GlassEffect.FROSTED_BLOOM) {
+        val step = 12f
+        var x = 5f
         while (x < w) {
-            var y = 9f
+            var y = 5f
             while (y < h) {
                 val hash = (((x.toInt() * 73856093) xor (y.toInt() * 19349663)) and 255) / 255f
-                if (hash > 0.52f) {
-                    drawCircle(Color.White.copy(alpha = 0.045f + (hash - 0.52f) * 0.09f), 1.0f, Offset(x, y))
-                }
+                if (hash > 0.5f) drawCircle(Color.White.copy(alpha = 0.08f), 1.1f, Offset(x, y))
                 y += step
             }
             x += step
         }
     }
 
-    // Optional edge specular flare dots (subtle on non-mirror modes too!)
-    if (tokens.edgeFlares && tokens.glassEffect != GlassEffect.SMOKED_MIRROR) {
-        val fPt = Offset(w * 0.24f, 0f)
-        val fr = (minOf(w, h) * 0.22f).coerceIn(14f, 44f)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.48f), Color.Transparent), fPt, fr), fr, fPt)
-    }
-
-    // Subtle living shimmer sweep across hero/popup glass cards!
-    if (tokens.shimmerSweep && shimmerPhase > 0f) {
+    if (shimmerPhase > 0f) {
         val sx = -w * 0.4f + shimmerPhase * (w * 1.8f)
         drawRect(
             brush = Brush.linearGradient(
-                listOf(Color.Transparent, Color.White.copy(alpha = 0.085f), Color.Transparent),
+                listOf(Color.Transparent, Color.White.copy(alpha = 0.13f), Color.Transparent),
                 start = Offset(sx, 0f),
-                end = Offset(sx + w * 0.35f, h * 0.7f)
+                end = Offset(sx + w * 0.32f, h * 0.65f)
             )
         )
+    }
+}
+
+/** Draws crisp outer RIM, specular bevels & edge flares OVER content! */
+private fun DrawScope.drawSurfaceRimOverlay(
+    style: GlassStyle,
+    effect: GlassEffect,
+    metal: MetalFinish,
+    accent: Color,
+    isLight: Boolean,
+    radiusPx: Float,
+    forceSolid: Boolean,
+    edgeFlares: Boolean,
+    innerShadow: Boolean
+) {
+    if (forceSolid) return
+    val w = size.width
+    val h = size.height
+    val cr = CornerRadius(radiusPx, radiusPx)
+
+    if (style == GlassStyle.METAL) {
+        val hi = Color(metal.highlightHex)
+        val sh = Color(metal.shadowHex)
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (metal.isLight) 0.90f else 0.42f), hi.copy(alpha = 0.25f), sh)),
+            cornerRadius = cr, style = Stroke(width = 2.6f)
+        )
+        drawRoundRect(
+            color = Color.Black.copy(alpha = if (metal.isLight) 0.18f else 0.45f),
+            topLeft = Offset(2.5f, 2.5f),
+            size = Size((w - 5f).coerceAtLeast(1f), (h - 5f).coerceAtLeast(1f)),
+            cornerRadius = CornerRadius((radiusPx - 2.5f).coerceAtLeast(2f)),
+            style = Stroke(width = 1.0f)
+        )
+        return
+    }
+
+    if (style == GlassStyle.SOLID) {
+        drawRoundRect(color = if (isLight) Color(0xFF0F172A).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.14f), cornerRadius = cr, style = Stroke(width = 1.5f))
+        return
+    }
+
+    when (effect) {
+        GlassEffect.LIQUID_CLEAR -> {
+            drawRoundRect(
+                brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.92f), accent.copy(alpha = 0.45f), Color.White.copy(alpha = 0.80f))),
+                cornerRadius = cr, style = Stroke(width = 2.8f)
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.30f),
+                topLeft = Offset(4f, 4f),
+                size = Size((w - 8f).coerceAtLeast(1f), (h - 8f).coerceAtLeast(1f)),
+                cornerRadius = CornerRadius((radiusPx - 4f).coerceAtLeast(2f)),
+                style = Stroke(width = 1.4f)
+            )
+        }
+        GlassEffect.SMOKED_MIRROR -> {
+            drawRoundRect(color = Color.White.copy(alpha = 0.48f), cornerRadius = cr, style = Stroke(width = 2.0f))
+            val flareR = (minOf(w, h) * 0.28f).coerceIn(16f, 62f)
+            listOf(Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), Offset(0f, h * 0.5f), Offset(w, h * 0.5f)).forEach { pt ->
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Transparent), pt, flareR), flareR, pt)
+            }
+        }
+        GlassEffect.FROSTED_BLOOM -> {
+            drawRoundRect(color = Color.White.copy(alpha = 0.52f), cornerRadius = cr, style = Stroke(width = 1.8f))
+        }
+        GlassEffect.SATIN_SILK -> {
+            drawRoundRect(color = Color.White.copy(alpha = 0.34f), cornerRadius = cr, style = Stroke(width = 1.8f))
+        }
+        GlassEffect.NEUMORPHIC -> {
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = if (isLight) 0.95f else 0.32f), Color.Transparent, Color.Black.copy(alpha = if (isLight) 0.24f else 0.62f)),
+                    start = Offset(0f, 0f), end = Offset(w, h)
+                ),
+                cornerRadius = cr, style = Stroke(width = 4.6f)
+            )
+        }
+        GlassEffect.BEVEL_3D -> {
+            drawRoundRect(
+                brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f), Color.Transparent, Color.Black.copy(alpha = 0.72f))),
+                cornerRadius = cr, style = Stroke(width = 3.2f)
+            )
+        }
+        GlassEffect.GLOW_AURA -> {
+            drawRoundRect(color = accent.copy(alpha = 0.42f), cornerRadius = cr, style = Stroke(width = 8.5f))
+            drawRoundRect(color = accent, cornerRadius = cr, style = Stroke(width = 2.6f))
+            drawRoundRect(color = Color.White.copy(alpha = 0.85f), cornerRadius = cr, style = Stroke(width = 1.0f))
+        }
+        GlassEffect.GRADIENT_PRISM -> {
+            drawRoundRect(
+                brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.72f), accent, Color(0xFFFF4D8D))),
+                cornerRadius = cr, style = Stroke(width = 2.2f)
+            )
+        }
+    }
+
+    if (innerShadow) {
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent, Color.White.copy(alpha = 0.14f))),
+            topLeft = Offset(2f, 2f),
+            size = Size((w - 4f).coerceAtLeast(1f), (h - 4f).coerceAtLeast(1f)),
+            cornerRadius = cr,
+            style = Stroke(width = 6.5f)
+        )
+    }
+
+    if (edgeFlares && effect != GlassEffect.SMOKED_MIRROR && style != GlassStyle.SOLID) {
+        val fPt = Offset(w * 0.22f, 0f)
+        val fr = (minOf(w, h) * 0.24f).coerceIn(14f, 44f)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.62f), Color.Transparent), fPt, fr), fr, fPt)
+    }
+}
+
+/** Public mini-swatch renderer used by the Slide-by-Slide Customization Studio! */
+@Composable
+fun SurfacePreviewCanvas(
+    style: GlassStyle,
+    effect: GlassEffect,
+    metal: MetalFinish,
+    accent: Color,
+    isLight: Boolean,
+    radius: Dp = 14.dp,
+    modifier: Modifier = Modifier
+) {
+    val bgBase = when (style) {
+        GlassStyle.METAL -> Color(metal.baseHex)
+        GlassStyle.SOLID -> if (isLight) Color(0xFFF6F8FC) else Color(0xFF0E1320)
+        GlassStyle.ULTRA -> if (isLight) Color.White.copy(alpha = 0.26f) else Color(0xFF0C1D30).copy(alpha = 0.34f)
+        GlassStyle.FROSTED -> if (isLight) Color.White.copy(alpha = 0.62f) else Color(0xFF182436).copy(alpha = 0.72f)
+    }
+    Canvas(modifier = modifier.clip(RoundedCornerShape(radius)).background(bgBase)) {
+        val rpx = radius.toPx()
+        drawSurfaceUnderlay(style, effect, metal, accent, isLight, rpx, false, effect == GlassEffect.FROSTED_BLOOM, 0f)
+        drawSurfaceRimOverlay(style, effect, metal, accent, isLight, rpx, false, true, false)
     }
 }
 
@@ -405,8 +596,8 @@ fun GlassCard(
         popup -> tokens.glassPopup
         else -> tokens.glassBg
     }
-    val glowShadowColor = if (!forceSolid && tokens.glassEffect == GlassEffect.GLOW_AURA) tokens.accent else Color.Black
-    val shimmer = if (!forceSolid && popup && tokens.shimmerSweep && tokens.animIntensity > 0) {
+    val glowShadowColor = if (!forceSolid && tokens.glassStyle != GlassStyle.METAL && tokens.glassEffect == GlassEffect.GLOW_AURA) tokens.accent else Color.Black
+    val shimmer = if (!forceSolid && popup && tokens.shimmerSweep && tokens.animIntensity > 0 && tokens.glassStyle != GlassStyle.SOLID) {
         val inf = rememberInfiniteTransition(label = "cardShimmer")
         val v by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "sx")
         v
@@ -415,15 +606,23 @@ fun GlassCard(
     Column(
         modifier = modifier
             .then(
-                if ((popup || forceSolid || tokens.glassEffect == GlassEffect.NEUMORPHIC || tokens.glassEffect == GlassEffect.GLOW_AURA) && tokens.cardShadow > 0.dp) {
+                if ((popup || forceSolid || tokens.glassStyle == GlassStyle.METAL || tokens.glassEffect == GlassEffect.NEUMORPHIC || tokens.glassEffect == GlassEffect.GLOW_AURA) && tokens.cardShadow > 0.dp) {
                     Modifier.shadow(tokens.cardShadow, shape, ambientColor = glowShadowColor, spotColor = glowShadowColor)
                 } else Modifier
             )
             .clip(shape)
             .background(bgColor)
             .drawWithContent {
+                val rpx = radius.toPx()
+                drawSurfaceUnderlay(
+                    tokens.glassStyle, tokens.glassEffect, tokens.metalFinish, tokens.accent,
+                    tokens.isLight, rpx, forceSolid, tokens.frostGrain, shimmer
+                )
                 drawContent()
-                drawLiquidGlassEffect(tokens, radius.toPx(), forceSolid, shimmer)
+                drawSurfaceRimOverlay(
+                    tokens.glassStyle, tokens.glassEffect, tokens.metalFinish, tokens.accent,
+                    tokens.isLight, rpx, forceSolid, tokens.edgeFlares, tokens.innerShadow
+                )
             }
             .then(
                 if (forceSolid) Modifier.border(1.dp, if (tokens.isLight) Color(0xFF0F172A).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.16f), shape)

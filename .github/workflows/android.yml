@@ -38,7 +38,7 @@ jobs:
           fi
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/xarchives-release.jks"
           chmod 600 "$RUNNER_TEMP/xarchives-release.jks"
-      - name: Build v5.1.0-secure Signed Release APK
+      - name: Build v5.2.0-ultra Signed Release APK
         env:
           REQUIRE_RELEASE_SIGNING: "true"
           KEYSTORE_PATH: ${{ runner.temp }}/xarchives-release.jks
@@ -58,35 +58,36 @@ jobs:
           echo "VERIFIED permanent TryXOxD (Aditya Burbande) release certificate!"
       - name: Rename APK & compute checksum
         run: |
-          cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v5.1.0-secure.apk
-          sha256sum X-ARCHIVES-v5.1.0-secure.apk
+          cp app/build/outputs/apk/release/app-release.apk X-ARCHIVES-v5.2.0-ultra.apk
+          sha256sum X-ARCHIVES-v5.2.0-ultra.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: X-ARCHIVES-v5.1.0-secure-apk
-          path: X-ARCHIVES-v5.1.0-secure.apk
-      - name: Publish GitHub Release v5.1.0-secure
+          name: X-ARCHIVES-v5.2.0-ultra-apk
+          path: X-ARCHIVES-v5.2.0-ultra.apk
+      - name: Publish GitHub Release v5.2.0-ultra
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK_SHA=$(sha256sum X-ARCHIVES-v5.1.0-secure.apk | awk '{print $1}')
-          if gh release view v5.1.0-secure >/dev/null 2>&1; then
-            gh release upload v5.1.0-secure X-ARCHIVES-v5.1.0-secure.apk --clobber
+          APK_SHA=$(sha256sum X-ARCHIVES-v5.2.0-ultra.apk | awk '{print $1}')
+          if gh release view v5.2.0-ultra >/dev/null 2>&1; then
+            gh release upload v5.2.0-ultra X-ARCHIVES-v5.2.0-ultra.apk --clobber
           else
-            gh release create v5.1.0-secure X-ARCHIVES-v5.1.0-secure.apk \
-              --title "X-ARCHIVES v5.1.0-secure (Permanent Release Key + SafetyLock APK Scanner)" \
-              --notes "Security & seamless-update release — **X-ARCHIVES v5.1.0-secure**!
+            gh release create v5.2.0-ultra X-ARCHIVES-v5.2.0-ultra.apk \
+              --title "X-ARCHIVES v5.2.0-ultra (Brushed Metal + Slide Studio + Batch Extract + Reorder)" \
+              --notes "Ultra aesthetic & productivity upgrade — **X-ARCHIVES v5.2.0-ultra**!
 
-          ### What's New in v5.1.0-secure
-          - **Permanent Release Signing Key (No More Uninstalls on Future Updates!)**: Switched from ephemeral CI debug keys to a permanent **RSA-4096** release certificate (\`CN=X-ARCHIVES, O=TryXOxD (Aditya Burbande)\`, valid until **2051**), signed with **APK Signature Scheme v1 + v2 + v3**. Once installed, **every future update installs right over your existing app** keeping themes, liked songs, playlists & settings intact! *(Note: Upgrading from \`v5.0.0-liquid\` or earlier needs ONE final reinstall because those older CI builds had random debug keys.)*
-          - **Built-In SafetyLock Pre-Install APK Scanner**: Tapping any \`.apk\` inside X-ARCHIVES now runs a full **SafetyLock Scan** before install — full-file SHA-256 hash, signing cert & debug-key check, **update compatibility check** (\`Seamless Update ✓\` vs \`Uninstall First\`), dangerous-permissions risk score (\`0–100\`), and DEX/embedded-binary archive inspection!
-          - **App Security & Verification Screen**: Check X-ARCHIVES's own live signing certificate fingerprint inside **Settings → Security & Verification** anytime.
-          - **HTTPS-Only Hardening**: \`usesCleartextTraffic=\"false\"\` enforced across the entire app.
+          ### What's New in v5.2.0-ultra
+          - **Seamless In-Place Update**: Signed with the **exact same permanent RSA-4096 release key** (\`73f3024f…\`) as \`v5.1.0-secure\` — installs directly right over \`v5.1.0-secure\` with **ZERO uninstall**! Themes, playlists, likes & settings stay 100% intact.
+          - **New Solid Brushed Metal Surface (8 Alloys)**: Don't want glass? Switch to **Metal** (\`Titanium\`, \`Graphite\`, \`Gunmetal\`, \`Navy Steel\`, \`Brushed Silver\`, \`Rose Bronze\`, \`Matte Black\`, \`Emerald Alloy\`) with real hairline brushed grain & machined chamfer edges!
+          - **Truly Distinct Optical Textures (Real Liquid ≠ Frost ≠ Mirror!)**: Every shader rebuilt on \`Canvas\` with underlay + rim lighting: **Liquid Water** (curved meniscus, wavy caustics & droplet bubbles), **Etched Frost** (dense milky matte grain), **Obsidian Mirror** (razor-sharp diagonal split + 4 edge flares), **Satin Waves** (curved Bézier silk ribbons), **Soft Clay**, **Chiseled 3D** (4-plane crystal prism), **Neon Tube** & **Holo Foil**!
+          - **Redesigned Slide-by-Slide Customization Studio**: 6 clean swipeable slides (**Surface · Texture · Colors · Layout · Icons · Theme**) with pinned live preview stage, live visual preview cards for every texture & metal finish, 1-tap flagship presets, visual nav/density diagrams & clear descriptions.
+          - **Aesthetic Persistent Reorder Menu**: Dedicated \`ReorderDialog\` with **Name / Date / Size / Type**, **Ascending / Descending**, **Keep Folders on Top**, and **Apply to Categories** — permanently saved across app restarts!
+          - **Multiple Archive Batch Extract + Folder Mode Choice**: Select 1 or many archives (\`ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ\`) → tap **Extract** in the Selection Bar and choose **Separate Folder Each**, **All Into One Folder** (custom name), or **Extract Right Here** (plus optional \`.7z\` password & safe auto-trash on success!).
 
           ### Official Verification
           - **APK SHA-256**: \`$APK_SHA\`
-          - **Permanent Cert SHA-256**: \`73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0\`
-          - **Note on Browser/Play Protect Warnings**: Android shows a generic *\"File might be harmful\"* warning on sideloaded APKs outside Google Play (especially file managers with All Files Access). Verify the SHA-256 above, then tap **Download anyway** / **More details → Install anyway**."
+          - **Permanent Cert SHA-256**: \`73f3024fac56d19ae522e60e3ea182049bf5784be57b75f3fa94b79081c219c0\`"
           fi
       - name: Cleanup temp keystore
         if: always()

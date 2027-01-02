@@ -4,16 +4,31 @@ import androidx.compose.ui.graphics.Color
 import java.io.File
 
 enum class AppThemeMode { DARK, LIGHT }
-enum class GlassStyle(val label: String) { ULTRA("Ultra"), FROSTED("Frosted"), SOLID("Solid") }
-enum class GlassEffect(val label: String) {
-    LIQUID_CLEAR("Liquid Glass"),
-    SMOKED_MIRROR("Obsidian Mirror"),
-    FROSTED_BLOOM("Frost Bloom"),
-    SATIN_SILK("Satin Waves"),
-    NEUMORPHIC("Neumorph"),
-    BEVEL_3D("Bevel 3D"),
-    GLOW_AURA("Outer Glow"),
-    GRADIENT_PRISM("Aurora Blend")
+enum class GlassStyle(val label: String) {
+    ULTRA("Clear"),
+    FROSTED("Glass"),
+    SOLID("Solid"),
+    METAL("Metal")
+}
+enum class MetalFinish(val label: String, val baseHex: Long, val highlightHex: Long, val shadowHex: Long, val isLight: Boolean = false) {
+    TITANIUM("Titanium", 0xFF3A414E, 0xFF6B7484, 0xFF1D222B),
+    GRAPHITE("Graphite", 0xFF23262D, 0xFF454B57, 0xFF111318),
+    GUNMETAL("Gunmetal", 0xFF2C3440, 0xFF536073, 0xFF151921),
+    NAVY_STEEL("Navy Steel", 0xFF1E2D42, 0xFF3E5A7E, 0xFF0E1724),
+    SILVER("Brushed Silver", 0xFFD5DAE2, 0xFFF4F6FA, 0xFF9EA6B4, isLight = true),
+    ROSE_BRONZE("Rose Bronze", 0xFF4A3333, 0xFF7D5856, 0xFF261819),
+    MATTE_BLACK("Matte Black", 0xFF14161A, 0xFF2A2E36, 0xFF08090C),
+    EMERALD_ALLOY("Emerald Alloy", 0xFF1B3530, 0xFF38645B, 0xFF0C1A17)
+}
+enum class GlassEffect(val label: String, val tag: String) {
+    LIQUID_CLEAR("Liquid Water", "Curved caustic"),
+    SMOKED_MIRROR("Obsidian Mirror", "Diagonal split"),
+    FROSTED_BLOOM("Etched Frost", "Milky grain"),
+    SATIN_SILK("Satin Waves", "Silk ribbons"),
+    NEUMORPHIC("Soft Clay", "Raised pillow"),
+    BEVEL_3D("Chiseled 3D", "4-plane prism"),
+    GLOW_AURA("Neon Tube", "Double halo"),
+    GRADIENT_PRISM("Holo Foil", "Iridescent")
 }
 enum class NamePillStyle(val label: String) { PILL("Glass Pill"), TINTED("Color Tint"), BORDERED("Bordered"), MINIMAL("Minimal") }
 enum class IconPackStyle(val label: String) { REALISTIC_3D("Realistic 3D"), FROST_TILE("Frost Tile"), FLAT("Flat") }
@@ -50,6 +65,12 @@ enum class SortField(val label: String) {
     NAME("Name"), SIZE("Size"), DATE("Date"), TYPE("Type")
 }
 
+enum class ExtractMode(val label: String) {
+    SEPARATE_FOLDERS("Separate Folder Each"),
+    SINGLE_FOLDER("All Into One Folder"),
+    CURRENT_DIR("Extract Right Here")
+}
+
 enum class StorageCategoryType(val label: String) {
     ALL_LARGEST("All Largest Files"),
     VIDEOS("Videos"),
@@ -65,6 +86,7 @@ data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentHex: Long = 0xFF00E5FF,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
+    val metalFinish: MetalFinish = MetalFinish.TITANIUM,
     val glassEffect: GlassEffect = GlassEffect.LIQUID_CLEAR,
     val glassTintHex: Long = 0x00000000L, // 0 = Auto Neutral
     val solidColorHex: Long = 0xFF0E1320,
@@ -109,7 +131,10 @@ data class AppSettings(
     val autoCheckUpdates: Boolean = true,
     val defaultArchiveFormat: String = "zip",
     val gridView: Boolean = false,
-    val sortField: SortField = SortField.NAME
+    val sortField: SortField = SortField.NAME,
+    val sortAscending: Boolean = true,
+    val foldersFirst: Boolean = true,
+    val sortCategories: Boolean = true
 )
 
 data class FileEntry(

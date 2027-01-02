@@ -2,16 +2,31 @@
   const REPO = "TryXOxd/x-archives";
   const FALLBACK_RELEASES = [
     {
+      tag_name: "v5.2.0-ultra",
+      name: "X-ARCHIVES v5.2.0-ultra (Brushed Metal + Slide Studio + Batch Extract + Reorder)",
+      published_at: "2027-01-02T08:30:00Z",
+      html_url: "https://github.com/TryXOxd/x-archives/releases/tag/v5.2.0-ultra",
+      body: "• Seamless in-place update over v5.1.0-secure (exact same permanent RSA-4096 key 73f3024f…)\n• Solid Brushed Metal Surface (8 alloys: Titanium, Graphite, Gunmetal, Navy Steel, Brushed Silver, Rose Bronze, Matte Black, Emerald Alloy)\n• Truly distinct optical textures: fluid Liquid Water (curved meniscus/waves/droplets), Etched Frost, Obsidian Mirror, Satin Waves, Soft Clay, Chiseled 3D, Neon Tube & Holo Foil\n• Redesigned 6-slide Customization Studio with live preview stage, texture preview cards & presets\n• Persistent ReorderDialog (Name/Date/Size/Type, Asc/Desc, Folders First, Category sync)\n• Multiple Archive Batch Extract (Separate Folder Each / All Into One Folder / Extract Right Here)",
+      assets: [
+        {
+          name: "X-ARCHIVES-v5.2.0-ultra.apk",
+          size: 15100000,
+          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.2.0-ultra/X-ARCHIVES-v5.2.0-ultra.apk"
+        }
+      ]
+    },
+    {
       tag_name: "v5.1.0-secure",
       name: "X-ARCHIVES v5.1.0-secure (Permanent Release Key + SafetyLock APK Scanner)",
-      published_at: "2026-12-31T08:00:00Z",
+      published_at: "2026-12-31T08:03:27Z",
       html_url: "https://github.com/TryXOxd/x-archives/releases/tag/v5.1.0-secure",
       body: "• Permanent RSA-4096 Release Key (TryXOxD / Aditya Burbande, valid until 2051, v1+v2+v3 signing) — future updates install directly without uninstalling!\n• Built-in SafetyLock Pre-Install APK Scanner: full SHA-256, cert check, update compatibility, permission risk score & DEX scan\n• Settings → Security & Verification page with live cert fingerprint check\n• HTTPS-only enforcement (usesCleartextTraffic=false)",
       assets: [
         {
           name: "X-ARCHIVES-v5.1.0-secure.apk",
-          size: 14950000,
-          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.1.0-secure/X-ARCHIVES-v5.1.0-secure.apk"
+          size: 14970976,
+          browser_download_url: "https://github.com/TryXOxd/x-archives/releases/download/v5.1.0-secure/X-ARCHIVES-v5.1.0-secure.apk",
+          digest: "sha256:088993c60951976b265c62ef3fffb539d9464195142048bb51b11b3962d13f27"
         }
       ]
     },

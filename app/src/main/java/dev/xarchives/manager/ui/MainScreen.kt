@@ -141,6 +141,8 @@ fun XArchivesRootScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
+    var showReorderDlg by remember { mutableStateOf(false) }
+    var extractTargets by remember { mutableStateOf<List<File>?>(null) }
     var showTrashWindow by remember { mutableStateOf(false) }
     var returnToTrashOnViewerClose by remember { mutableStateOf(false) }
     var cleanCelebration by remember { mutableStateOf<CleanCelebrationState?>(null) }
@@ -323,15 +325,64 @@ fun XArchivesRootScreen(
         }.onFailure { toast("Allow 'Install unknown apps' first") }
     }
 
-    fun extractArchive(archiveFile: File) {
+    fun runBatchExtract(
+        archives: List<File>,
+        mode: ExtractMode,
+        singleFolderName: String,
+        password: String?,
+        deleteAfter: Boolean
+    ) {
+        if (archives.isEmpty()) return
         scope.launch {
-            val baseName = archiveFile.name.removeSuffix(".tar.gz").removeSuffix(".tar.bz2").removeSuffix(".tar.xz").substringBeforeLast('.')
-            val outDir = File(archiveFile.parentFile, baseName)
-            progressState = Triple("Extracting", archiveFile.name, 0.05f)
-            val res = archiveEngine.extract(archiveFile, outDir) { p, nm -> progressState = Triple("Extracting", nm, p) }
+            val baseParent = archives.first().parentFile ?: File(activeTab.dirPath)
+            val sharedOutDir = when (mode) {
+                ExtractMode.SINGLE_FOLDER -> File(baseParent, singleFolderName.trim().ifBlank { "Extracted" })
+                ExtractMode.CURRENT_DIR -> baseParent
+                ExtractMode.SEPARATE_FOLDERS -> baseParent
+            }
+            val succeededFiles = mutableListOf<File>()
+            val failedNames = mutableListOf<String>()
+            var lastDest: File? = null
+
+            archives.forEachIndexed { idx, arcFile ->
+                val baseName = arcFile.name
+                    .removeSuffix(".tar.gz").removeSuffix(".tar.bz2").removeSuffix(".tar.xz")
+                    .substringBeforeLast('.')
+                val outDir = if (mode == ExtractMode.SEPARATE_FOLDERS) File(arcFile.parentFile ?: baseParent, baseName) else sharedOutDir
+                val label = "Extracting ${idx + 1}/${archives.size}"
+                progressState = Triple(label, arcFile.name, (idx.toFloat() / archives.size).coerceIn(0.03f, 0.99f))
+                val res = archiveEngine.extract(arcFile, outDir, password) { p, nm ->
+                    val overall = ((idx + p) / archives.size).coerceIn(0f, 1f)
+                    progressState = Triple(label, nm, overall)
+                }
+                res.onSuccess {
+                    succeededFiles.add(arcFile)
+                    lastDest = outDir
+                }.onFailure {
+                    failedNames.add("${arcFile.name}: ${it.message}")
+                }
+            }
+
+            if (deleteAfter && succeededFiles.isNotEmpty()) {
+                fileEngine.moveToTrash(succeededFiles)
+                notifyMediaScan(*succeededFiles.map { it.absolutePath }.toTypedArray())
+            }
             progressState = null
-            res.onSuccess { toast("Extracted to ${outDir.name}"); openDir(outDir.absolutePath); reload() }
-                .onFailure { toast("Extract failed: ${it.message}") }
+
+            if (failedNames.isEmpty()) {
+                if (archives.size == 1 && lastDest != null) {
+                    toast("Extracted to ${lastDest!!.name}")
+                    openDir(lastDest!!.absolutePath)
+                } else {
+                    val where = if (mode == ExtractMode.SEPARATE_FOLDERS) "separate folders" else sharedOutDir.name
+                    toast("Extracted ${succeededFiles.size}/${archives.size} archive(s) to $where!")
+                    if (mode == ExtractMode.SINGLE_FOLDER) openDir(sharedOutDir.absolutePath)
+                }
+            } else {
+                toast("Done ${succeededFiles.size}/${archives.size} (${failedNames.size} failed)")
+            }
+            selectedPaths = emptySet()
+            reload()
         }
     }
 
@@ -350,14 +401,27 @@ fun XArchivesRootScreen(
         }
     }
 
-    LaunchedEffect(activeTab.dirPath, activeTab.archivePath, category, searchQuery, settings.showHidden, settings.sortField, settings.rootEnabled, refreshKey, hasPermission) {
+    LaunchedEffect(
+        activeTab.dirPath, activeTab.archivePath, category, searchQuery,
+        settings.showHidden, settings.sortField, settings.sortAscending,
+        settings.foldersFirst, settings.sortCategories, settings.rootEnabled, refreshKey, hasPermission
+    ) {
         if (activeTab.archivePath != null) {
             archiveEngine.listEntries(File(activeTab.archivePath)).onSuccess { archiveEntries = it }.onFailure { toast("Cannot read archive: ${it.message}") }
         } else {
             entries = when {
-                searchQuery.isNotBlank() -> fileEngine.searchFiles(File(activeTab.dirPath), searchQuery, settings.showHidden)
-                category != FileCategory.ALL -> fileEngine.listByCategory(File(initialRoot), category, settings.showHidden)
-                else -> fileEngine.listDirectory(activeTab.dirPath, settings.showHidden, settings.sortField, settings.rootEnabled)
+                searchQuery.isNotBlank() -> fileEngine.sortEntries(
+                    fileEngine.searchFiles(File(activeTab.dirPath), searchQuery, settings.showHidden),
+                    settings.sortField, settings.sortAscending, settings.foldersFirst
+                )
+                category != FileCategory.ALL -> fileEngine.listByCategory(
+                    File(initialRoot), category, settings.showHidden,
+                    settings.sortField, settings.sortAscending, settings.foldersFirst, settings.sortCategories
+                )
+                else -> fileEngine.listDirectory(
+                    activeTab.dirPath, settings.showHidden, settings.sortField,
+                    settings.rootEnabled, settings.sortAscending, settings.foldersFirst
+                )
             }
         }
     }
@@ -521,7 +585,7 @@ fun XArchivesRootScreen(
                             }
                             DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                                 DropdownMenuItem(text = { Text(if (settings.gridView) "List View" else "Grid View") }, onClick = { updateSettings(settings.copy(gridView = !settings.gridView)); showMoreMenu = false })
-                                DropdownMenuItem(text = { Text("Sort: ${settings.sortField.label}") }, onClick = { updateSettings(settings.copy(sortField = SortField.entries[(settings.sortField.ordinal + 1) % SortField.entries.size])); showMoreMenu = false })
+                                DropdownMenuItem(text = { Text("Reorder: ${settings.sortField.label} ${if (settings.sortAscending) "↑" else "↓"}") }, onClick = { showReorderDlg = true; showMoreMenu = false })
                                 DropdownMenuItem(text = { Text("Recycle Bin (${trashList.size})") }, onClick = { showTrashWindow = true; showMoreMenu = false })
                                 DropdownMenuItem(text = { Text("New Folder") }, onClick = { createFolderDlg = true; showMoreMenu = false })
                                 DropdownMenuItem(text = { Text("New File / Code") }, onClick = { createFileDlg = true; showMoreMenu = false })
@@ -588,7 +652,8 @@ fun XArchivesRootScreen(
                                 onNavigateUp = { File(activeTab.dirPath).parentFile?.let { openDir(it.absolutePath) } },
                                 onExitArchive = { updateActiveTab { it.copy(archivePath = null, title = File(it.dirPath).name.ifEmpty { "Internal" }) } },
                                 onTestArchive = { activeTab.archivePath?.let { p -> scope.launch { toast(archiveEngine.testIntegrity(File(p)).getOrElse { "Error: ${it.message}" }) } } },
-                                onExtractArchive = { activeTab.archivePath?.let { extractArchive(File(it)) } },
+                                onExtractArchive = { activeTab.archivePath?.let { p -> extractTargets = listOf(File(p)) } },
+                                onOpenReorder = { showReorderDlg = true },
                                 onTap = { entry ->
                                     if (selectedPaths.isNotEmpty()) selectedPaths = if (selectedPaths.contains(entry.path)) selectedPaths - entry.path else selectedPaths + entry.path
                                     else openFile(entry)
@@ -694,6 +759,14 @@ fun XArchivesRootScreen(
                                 Text("${selectedPaths.size}", color = tokens.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, modifier = Modifier.padding(end = 6.dp))
                                 ActionBarChip("Copy", Icons.Rounded.ContentCopy, tokens.textMain) { clipboard = ClipboardState(false, selectedPaths.toList()); selectedPaths = emptySet(); toast("Copied") }
                                 ActionBarChip("Cut", Icons.Rounded.ContentCut, tokens.textMain) { clipboard = ClipboardState(true, selectedPaths.toList()); selectedPaths = emptySet(); toast("Cut") }
+                                val selectedArchives = selectedPaths.map { File(it) }.filter { fileEngine.isArchiveName(it.name) }
+                                if (selectedArchives.isNotEmpty()) {
+                                    ActionBarChip(
+                                        if (selectedArchives.size > 1) "Extract (${selectedArchives.size})" else "Extract",
+                                        Icons.Rounded.Unarchive,
+                                        tokens.accent
+                                    ) { extractTargets = selectedArchives }
+                                }
                                 ActionBarChip("Zip", Icons.Rounded.FolderZip, tokens.warn) { showCompress = true }
                                 ActionBarChip("Rename", Icons.Rounded.DriveFileRenameOutline, tokens.ok) { showBatchRename = true }
                                 ActionBarChip("Tag", Icons.Rounded.Label, tokens.textMain) { showTagFor = selectedPaths.toList() }
@@ -1046,7 +1119,7 @@ fun XArchivesRootScreen(
                 onDismiss = { contextTarget = null }, onOpen = { openFile(target) },
                 onCut = { clipboard = ClipboardState(true, listOf(target.path)); toast("Ready to move") },
                 onCopy = { clipboard = ClipboardState(false, listOf(target.path)); toast("Ready to copy") },
-                onExtractOrCompress = { if (target.isArchive) extractArchive(target.file) else { selectedPaths = setOf(target.path); showCompress = true } },
+                onExtractOrCompress = { if (target.isArchive) extractTargets = listOf(target.file) else { selectedPaths = setOf(target.path); showCompress = true } },
                 onRename = { renameTarget = target }, onTag = { showTagFor = listOf(target.path) },
                 onToggleFav = { val f = store.getFavorites().toMutableSet(); if (!f.add(target.path)) f.remove(target.path); store.setFavorites(f); reload() },
                 onAiAnalyze = { scope.launch { aiReportDlg = aiEngine.analyzeFile(target.file) } },
@@ -1108,6 +1181,29 @@ fun XArchivesRootScreen(
         fileInfoDlg?.let { (entry, sha, md5) -> FileInfoDialog(entry, sha, md5, tokens) { fileInfoDlg = null } }
         aiReportDlg?.let { report -> AiReportDialog(report, tokens) { aiReportDlg = null } }
 
+        if (showReorderDlg) {
+            ReorderDialog(
+                settings = settings,
+                tokens = tokens,
+                onApply = { sf, asc, ff, sc ->
+                    updateSettings(settings.copy(sortField = sf, sortAscending = asc, foldersFirst = ff, sortCategories = sc))
+                    toast("Order saved: ${sf.label} ${if (asc) "↑" else "↓"}")
+                },
+                onDismiss = { showReorderDlg = false }
+            )
+        }
+
+        extractTargets?.let { list ->
+            ExtractOptionsDialog(
+                archives = list,
+                tokens = tokens,
+                onStartExtract = { mode, folderName, pw, delAfter ->
+                    runBatchExtract(list, mode, folderName, pw, delAfter)
+                },
+                onDismiss = { extractTargets = null }
+            )
+        }
+
         // Crazy Liquid Glass Storage Clean Celebration Overlay!
         cleanCelebration?.let { cel ->
             StorageCleanCelebrationOverlay(
@@ -1143,7 +1239,7 @@ private fun FilesView(
     tokens: GlassTokens, settings: AppSettings, activeTab: FolderTab, initialRoot: String, category: FileCategory,
     entries: List<FileEntry>, archiveEntries: List<ArchiveEntryItem>, selectedPaths: Set<String>,
     onCategory: (FileCategory) -> Unit, onNavigateUp: () -> Unit,
-    onExitArchive: () -> Unit, onTestArchive: () -> Unit, onExtractArchive: () -> Unit,
+    onExitArchive: () -> Unit, onTestArchive: () -> Unit, onExtractArchive: () -> Unit, onOpenReorder: () -> Unit,
     onTap: (FileEntry) -> Unit, onLongPress: (FileEntry) -> Unit, onToggleSelect: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -1196,9 +1292,40 @@ private fun FilesView(
             }
         }
 
-        if (activeTab.dirPath != initialRoot && category == FileCategory.ALL) {
-            Row(modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onNavigateUp).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Rounded.ArrowUpward, null, tint = tokens.accent, modifier = Modifier.size(14.dp)); Text("Parent Folder", color = tokens.accent, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (activeTab.dirPath != initialRoot && category == FileCategory.ALL) {
+                Row(
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onNavigateUp).padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Rounded.ArrowUpward, null, tint = tokens.accent, modifier = Modifier.size(14.dp))
+                    Text("Parent Folder", color = tokens.accent, fontFamily = tokens.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Text("${entries.size} item(s)", color = tokens.textMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+            }
+
+            Row(
+                modifier = Modifier
+                    .liquidPress(tokens.pressBounce, 0.92f)
+                    .clip(CircleShape)
+                    .background(tokens.glassBg)
+                    .border(1.dp, tokens.borderSoft, CircleShape)
+                    .clickable(onClick = onOpenReorder)
+                    .padding(horizontal = 11.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Rounded.SwapVert, "Reorder", tint = tokens.accent, modifier = Modifier.size(14.dp))
+                Text(
+                    "${settings.sortField.label} ${if (settings.sortAscending) "↑" else "↓"}",
+                    color = tokens.textMain, fontFamily = tokens.fontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                )
             }
         }
 
